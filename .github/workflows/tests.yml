@@ -55,6 +55,12 @@ jobs:
           cache-dependency-path: ${{ matrix.requirements }}
       - name: Install dependencies
         run: pip install -r ${{ matrix.requirements }}
+      # The test plugin patches habluetooth as Home Assistant's own version has
+      # it; without the constraints a newer release breaks every test
+      - name: Home Assistant's version of habluetooth
+        run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          pip install habluetooth -c "$constraints"
       - name: Run tests
         run: pytest -q
 
