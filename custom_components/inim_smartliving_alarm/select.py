@@ -1,128 +1,65 @@
-"""Scenario select for the Inim SmartLiving integration.
-
-One entity whose options are the scenarios programmed on the panel, with
-their real names. The current option is the active scenario; choosing an
-option activates it. The attributes carry what a dashboard card needs to
-draw an alarm panel with every scenario (see www/inim-alarm-panel.js):
-the scenario list, the armed / disarmed / triggered state of the areas and
-the open zones.
-"""
-
-from __future__ import annotations
+"""Arming mode of each area as a select entity."""
 
 import logging
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import SmartLivingPanel
+from .attribute_values import area_mode_text, area_settings_attributes
 from .const import (
-    CONF_LIMIT_AREAS,
-    CONF_LIMIT_SCENARIOS,
-    CONF_LIMIT_ZONES,
+    AREA_MODE_DISARMED,
+    AREA_MODE_INSTANT,
+    AREA_MODE_PARTIAL,
+    AREA_MODE_TOTAL,
+    CONF_AREAS,
     CONF_PANEL_NAME,
-    CONF_SCENARIO_DISARM,
-    DATA_API_CLIENT,
     DATA_COORDINATOR,
     DATA_INITIAL_PANEL_CONFIG,
-    DEFAULT_LIMIT_SCENARIOS,
+    DATA_PANEL,
     DEFAULT_PANEL_NAME,
     DOMAIN,
-    KEY_INIT_AREA_NAMES,
-    KEY_INIT_AREAS,
-    KEY_INIT_SCENARIO_NAMES,
-    KEY_INIT_SCENARIOS,
-    KEY_INIT_SYSTEM_INFO,
-    KEY_INIT_SYSTEM_INFO_TYPE,
-    KEY_INIT_SYSTEM_INFO_VERSION,
-    KEY_INIT_ZONE_NAMES,
-    KEY_INIT_ZONES,
-    KEY_LIVE_ACTIVE_SCENARIO,
-    KEY_LIVE_ACTIVE_SCENARIO_NUMBER,
-    KEY_LIVE_AREA_STATUSES_MAP,
-    KEY_LIVE_AREAS_STATUS,
-    KEY_LIVE_TRIGGERED_AREAS_LIST,
-    KEY_LIVE_ZONE_STATUSES_MAP,
-    KEY_LIVE_ZONES_STATUS,
 )
-from .effective_entities import effective_indexes, normalize_panel_name
-from .inim_api import InimAlarmAPI
-from .utils import async_handle_scenario_activation_failure
+from .entity import InimCoordinatorEntity, name_item, panel_device_info
+from .errors import check_operable
+from .ha_code import guards_for_modes, refuse_if_restricted
+from .protocol.commands import ArmMode
+from .protocol.masking import Level
+from .readiness import async_arm
+from .report_state import async_set_level, level_signal, report_state
+from .selection import (
+    selected,
+)
+from .stored_config import (
+    area_label,
+    area_records,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-
-_DISARM_NAMES = {"DISINSERITO", "DISINSERIMENTO", "DISARMATO", "DISARMO", "DISARMED", "DISARM"}
-
-
-def scenario_kind(index: int, name: str, options: dict[str, Any]) -> str:
-    """"disarm" for the scenario mapped to Disarm (or named like it), else "arm".
-
-    The per-area actions read from the panel are not reliable on every model,
-    so they are not used here.
-    """
-    mapped = options.get(CONF_SCENARIO_DISARM)
-    if mapped is not None:
-        return "disarm" if index == mapped else "arm"
-    return "disarm" if normalize_panel_name(name) in _DISARM_NAMES else "arm"
-
-
-def _by_number(mapping: dict[Any, Any] | None, number: int) -> Any:
-    """Look up a 1-based number in a dict keyed by int or str."""
-    if not mapping:
-        return None
-    return mapping.get(number, mapping.get(str(number)))
-
-
-def panel_summary(
-    data: dict[str, Any] | None,
-    area_names: list[str | None],
-    zone_names: list[str | None],
-    limit_areas: int | None,
-    limit_zones: int | None,
-) -> dict[str, Any]:
-    """Alarm state, armed areas and open zones from one coordinator snapshot.
-
-    alarm_state: "triggered" if an area is in alarm, "armed" if at least one
-    programmed area is armed, "disarmed" only when every programmed area is
-    known to be disarmed, otherwise "unknown".
-    """
-    data = data or {}
-    area_data = data.get(KEY_LIVE_AREAS_STATUS) or {}
-    statuses = area_data.get(KEY_LIVE_AREA_STATUSES_MAP) or {}
-    triggered = area_data.get(KEY_LIVE_TRIGGERED_AREAS_LIST) or []
-
-    armed_areas: list[str] = []
-    known = True
-    for index in effective_indexes(area_names, "area", limit_areas):
-        status = _by_number(statuses, index + 1)
-        if not isinstance(status, str):
-            known = False
-        elif status.lower() == "armed":
-            armed_areas.append((area_names[index] or "").strip())
-
-    if any(triggered):
-        state = "triggered"
-    elif armed_areas:
-        state = "armed"
-    elif known and statuses:
-        state = "disarmed"
-    else:
-        state = "unknown"
-
-    zone_statuses = (data.get(KEY_LIVE_ZONES_STATUS) or {}).get(KEY_LIVE_ZONE_STATUSES_MAP) or {}
-    upper = len(zone_names) if limit_zones is None else min(len(zone_names), limit_zones)
-    open_zones = [
-        (zone_names[i] or "").strip()
-        for i in range(upper)
-        if (zone_names[i] or "").strip()
-        and _by_number(zone_statuses, i + 1) == "alarmed"
-    ]
-    return {"alarm_state": state, "armed_areas": armed_areas, "open_zones": open_zones}
+# Options of the select, and the command each one sends
+OPTION_DISARMED = "disarmed"
+OPTION_ARMED_TOTAL = "armed_total"
+OPTION_ARMED_PARTIAL = "armed_partial"
+OPTION_ARMED_INSTANT = "armed_instant"
+OPTION_MODES = {
+    OPTION_DISARMED: ArmMode.DISARM,
+    OPTION_ARMED_TOTAL: ArmMode.AWAY,
+    OPTION_ARMED_PARTIAL: ArmMode.STAY,
+    OPTION_ARMED_INSTANT: ArmMode.INSTANT,
+}
+# The area's mode as decoded from the panel status -> option
+_MODE_OPTIONS = {
+    AREA_MODE_DISARMED: OPTION_DISARMED,
+    AREA_MODE_TOTAL: OPTION_ARMED_TOTAL,
+    AREA_MODE_PARTIAL: OPTION_ARMED_PARTIAL,
+    AREA_MODE_INSTANT: OPTION_ARMED_INSTANT,
+}
 
 
 async def async_setup_entry(
@@ -130,121 +67,149 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the scenario select."""
-    entry_data = hass.data[DOMAIN][entry.entry_id]
-    initial = entry.data.get(DATA_INITIAL_PANEL_CONFIG, {})
-    names = (initial.get(KEY_INIT_SCENARIOS) or {}).get(KEY_INIT_SCENARIO_NAMES) or []
-    limit = entry.options.get(
-        CONF_LIMIT_SCENARIOS, entry.data.get(CONF_LIMIT_SCENARIOS, DEFAULT_LIMIT_SCENARIOS)
-    )
-    scenarios = [
-        {
-            "index": index,
-            "name": names[index].strip(),
-            "kind": scenario_kind(index, names[index].strip(), entry.options),
-        }
-        for index in effective_indexes(names, "scenario", limit)
-    ]
-    if not scenarios:
-        _LOGGER.info("No programmed scenarios: scenario select not created")
-        return
+    """Set up one arming-mode select per imported area, and the diagnostics level."""
+    coordinator = hass.data[DOMAIN][entry.entry_id][DATA_COORDINATOR]
+    panel: SmartLivingPanel = hass.data[DOMAIN][entry.entry_id][DATA_PANEL]
+
+    initial_panel_config = entry.data.get(DATA_INITIAL_PANEL_CONFIG, {})
+    panel_display_name = entry.data.get(CONF_PANEL_NAME, DEFAULT_PANEL_NAME)
+    # The areas' delays and options, decoded from the stored records
+    records = area_records(initial_panel_config) or []
     async_add_entities(
-        [
-            InimScenarioSelect(
-                entry_data[DATA_COORDINATOR],
-                entry_data[DATA_API_CLIENT],
-                entry,
-                initial,
-                scenarios,
-            )
-        ]
+        InimAreaModeSelect(
+            coordinator,
+            panel,
+            entry,
+            panel_display_name,
+            area,
+            area_label(initial_panel_config, area),
+            area_settings_attributes(records[area - 1]) if area <= len(records) else {},
+        )
+        for area in selected(entry.options, initial_panel_config, CONF_AREAS)
     )
+    async_add_entities([InimDiagnosticsLevelSelect(entry, panel_display_name)])
 
 
-class InimScenarioSelect(CoordinatorEntity, SelectEntity):
-    """Active scenario of the panel; selecting an option activates it."""
+class InimAreaModeSelect(InimCoordinatorEntity, SelectEntity):
+    """The arming mode of one area; choosing a mode arms or disarms it."""
 
-    _attr_icon = "mdi:shield-home"
-    _attr_has_entity_name = True
+    _attr_options = list(OPTION_MODES)
+    _attr_icon = "mdi:shield-home-outline"
 
     def __init__(
         self,
-        coordinator,
-        api_client: InimAlarmAPI,
-        entry: ConfigEntry,
-        initial: dict[str, Any],
-        scenarios: list[dict[str, Any]],
+        coordinator: Any,
+        panel: SmartLivingPanel,
+        config_entry: ConfigEntry,
+        panel_display_name: str,
+        area: int,
+        area_name: str,
+        settings: dict[str, Any] | None = None,
     ) -> None:
+        """Initialize the select of one area (1-based).
+
+        settings: the area's delays and options as attributes (empty when
+        they are not known).
+        """
         super().__init__(coordinator)
-        self.api_client = api_client
-        self.config_entry = entry
-        self._initial = initial
-        self._scenarios = scenarios
-        self._by_name = {s["name"]: s for s in scenarios}
-        self._panel_name = entry.data.get(CONF_PANEL_NAME, DEFAULT_PANEL_NAME)
-        self._system_info = initial.get(KEY_INIT_SYSTEM_INFO) or {}
-        self._area_names = (initial.get(KEY_INIT_AREAS) or {}).get(KEY_INIT_AREA_NAMES) or []
-        self._zone_names = (initial.get(KEY_INIT_ZONES) or {}).get(KEY_INIT_ZONE_NAMES) or []
-        self._attr_name = "Scenario"
-        self._attr_unique_id = f"{entry.entry_id}_scenario_select"
-        self._attr_options = [s["name"] for s in scenarios]
+        self.panel = panel
+        self._entry = config_entry
+        self._area = area
+        self._area_name = area_name
+        self._settings = settings or {}
+        self._attr_unique_id = f"{config_entry.entry_id}_area_mode_select_{area}"
+        name_item(self, "area_arming_mode", "Area", area, area_name)
+        self._attr_device_info = panel_device_info(config_entry)
+        self._update_from_coordinator()
 
     @property
-    def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.config_entry.entry_id)},
-            name=self._panel_name,
-            manufacturer="Inim Electronics",
-            model=self._system_info.get(KEY_INIT_SYSTEM_INFO_TYPE, "SmartLiving"),
-            sw_version=self._system_info.get(KEY_INIT_SYSTEM_INFO_VERSION, "Unknown"),
+    def suggested_object_id(self) -> str | None:
+        """The end of the entity ID: area_N_arming_mode."""
+        return f"area_{self._area}_arming_mode"
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_from_coordinator()
+        self.async_write_ha_state()
+
+    def _update_from_coordinator(self) -> None:
+        mode = self.area_mode(self._area)
+        # None while unknown
+        self._attr_current_option = (
+            None if mode is None else _MODE_OPTIONS.get(area_mode_text(mode))
         )
-
-    def _active_index(self) -> int | None:
-        scenario = (self.coordinator.data or {}).get(KEY_LIVE_ACTIVE_SCENARIO) or {}
-        index = scenario.get(KEY_LIVE_ACTIVE_SCENARIO_NUMBER)
-        return index if isinstance(index, int) and index >= 0 else None
-
-    @property
-    def current_option(self) -> str | None:
-        index = self._active_index()
-        return next((s["name"] for s in self._scenarios if s["index"] == index), None)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        options = self.config_entry.options
-        summary = panel_summary(
-            self.coordinator.data,
-            self._area_names,
-            self._zone_names,
-            options.get(CONF_LIMIT_AREAS),
-            options.get(CONF_LIMIT_ZONES),
-        )
-        return {
-            "scenarios": self._scenarios,
-            "active_scenario_index": self._active_index(),
-            **summary,
-        }
+        """The area's number, label, delays and options."""
+        return {"area_id": self._area, "area_name": self._area_name, **self._settings}
 
     async def async_select_option(self, option: str) -> None:
-        scenario = self._by_name.get(option)
-        if scenario is None:
-            raise ValueError(f"Unknown scenario {option!r}")
-        index = scenario["index"]
-        action = f"activate scenario '{option}' (index {index})"
-        _LOGGER.info("%s: %s", self.entity_id, action)
-        success = await self.hass.async_add_executor_job(
-            self.api_client.execute_activate_scenario, index
+        """Arm the area in the chosen mode, or disarm it."""
+        _LOGGER.info("Setting area %s (%s) to %s", self._area, self._area_name, option)
+        refuse_if_restricted(
+            self._entry,
+            self._context,
+            guards_for_modes([OPTION_MODES[option]]),
+            target=self._area_name,
         )
-        if success:
-            await self.coordinator.async_request_refresh()
-            return
-        await async_handle_scenario_activation_failure(
+        check_operable(
+            self.panel,
+            self._entry.data.get(DATA_INITIAL_PANEL_CONFIG, {}),
+            self._area_name,
+            areas=(self._area,),
+        )
+        # Disarming is never checked; arming checks the zones of the area
+        await async_arm(
             self.hass,
-            self.coordinator,
-            self._initial,
-            self.unique_id,
-            self.name or "Scenario",
-            index,
-            action,
-            is_disarm_scenario=scenario["kind"] == "disarm",
+            self._entry,
+            lambda check: self.panel.arm_areas(
+                {self._area: OPTION_MODES[option]}, on_not_ready=check
+            ),
+            self._area_name,
         )
+        self._attr_current_option = option  # until the next update says otherwise
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
+
+
+class InimDiagnosticsLevelSelect(SelectEntity):
+    """How much the next diagnostics download (the system report) shows.
+
+    Kept in memory only: Redacted after every restart, and again after a
+    report at a Full level has been downloaded in both forms.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "diagnostics_level"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_options = [str(level) for level in Level]
+    _attr_should_poll = False
+
+    def __init__(
+        self,
+        config_entry: ConfigEntry,
+        panel_display_name: str,
+    ) -> None:
+        """Initialize the select of one entry."""
+        self._entry_id = config_entry.entry_id
+        self._attr_unique_id = f"{config_entry.entry_id}_diagnostics_level"
+        self._attr_device_info = panel_device_info(config_entry)
+
+    @property
+    def current_option(self) -> str:
+        """The level of the next report."""
+        return str(report_state(self.hass, self._entry_id).level)
+
+    async def async_added_to_hass(self) -> None:
+        """Follow changes made by the diagnostics download."""
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, level_signal(self._entry_id), self.async_write_ha_state
+            )
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        """Choose the level of the next report."""
+        async_set_level(self.hass, self._entry_id, Level(option))

@@ -1,21 +1,15 @@
 {
-  "domain": "inim_smartliving_alarm",
-  "name": "Inim Smartliving Alarm",
-  "codeowners": [
-    "@EnrCol"
-  ],
-  "config_flow": true,
-  "dependencies": [
-    "frontend",
-    "http"
-  ],
-  "documentation": "https://github.com/EnrCol/ha-inim_smartliving_alarm_panel/blob/main/README.md",
-  "integration_type": "device",
-  "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/EnrCol/ha-inim_smartliving_alarm_panel/issues",
-  "loggers": [
-    "custom_components.inim_smartliving_alarm"
-  ],
-  "requirements": [],
-  "version": "0.3.5b7"
+    "domain": "inim_smartliving_alarm",
+    "name": "Inim SmartLiving Alarm",
+    "categories": ["security_safety.alarm_systems"],
+    "codeowners": ["@matteoraf"],
+    "config_flow": true,
+    "dependencies": ["frontend", "http", "panel_custom"],
+    "documentation": "https://matteoraf.github.io/ha-inim_smartliving_alarm_panel/0.6/",
+    "integration_type": "device",
+    "iot_class": "local_polling",
+    "issue_tracker": "https://github.com/EnrCol/ha-inim_smartliving_alarm_panel/issues",
+    "loggers": ["custom_components.inim_smartliving_alarm"],
+    "requirements": [],
+    "version": "0.6.0b101"
 }

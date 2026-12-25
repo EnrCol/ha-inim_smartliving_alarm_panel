@@ -1,217 +1,302 @@
-"""Diagnostics for the Inim SmartLiving integration.
+"""Diagnostics: the system report, at the level chosen with the select.
 
-Besides the usual entry data, the download contains a read-only copy of the
-panel memory (configuration and names banks plus two live windows). It lets
-the memory map of panel models we do not own be worked out from a file that
-any user can attach to an issue.
-
-Security: the PIN is removed from the entry data, and in the memory copy the
-user / installer code tables, telephone numbers and every occurrence of the
-configured PIN are overwritten before the file is built (see redact_codes).
-Names (zones, areas, users) are kept: they are needed to map the memory.
-The memory copy is added only when the "diagnostic_memory" option is enabled;
-reading it takes about 40 seconds and pauses polling.
+Redacted (the default): one plain download, safe to post. At the Full
+levels the first download is the report encrypted to the maintainer's key,
+with the Redacted view beside it; downloading again within 10 minutes gives
+a readable copy of the same report, to check what is being shared. Then the
+level goes back to Redacted. Nothing is stored: the report waits in memory.
 """
 
-from __future__ import annotations
-
+from dataclasses import replace
+from datetime import datetime
 import logging
+import secrets
 import time
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntry
+from homeassistant.helpers.event import async_call_later
+from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
+from .api import SmartLivingPanel, create_panel
 from .const import (
-    CONF_DIAGNOSTIC_MEMORY,
+    BOARD_SMARTLAN_SI,
+    CONF_BOARD,
+    CONF_CODE_HASH,
     CONF_HOST,
+    CONF_PASSWORD,
     CONF_PIN,
-    DATA_API_CLIENT,
+    CONF_PORT,
+    CONF_USERNAME,
     DATA_COORDINATOR,
+    DATA_INITIAL_PANEL_CONFIG,
+    DATA_PANEL,
     DOMAIN,
 )
-from .inim_api import InimAlarmAPI
+from .discovery import async_board_reply
+from .issues import active_issues
+from .notifications import async_texts
+from .protocol.config import fixed_output_number, terminal_output_number
+from .protocol.errors import ProtocolError
+from .protocol.masking import Level
+from .report_crypto import encrypt
+from .report_state import (
+    Snapshot,
+    async_set_level,
+    current_report_state,
+    report_state,
+)
+from .system_report import EntryFacts, ReportInput, build_report, report_text
+from .transport.base import TransportError
 
 _LOGGER = logging.getLogger(__name__)
 
-TO_REDACT = {CONF_PIN, CONF_HOST, "pin_code_str"}
-
-# (label, bank selector b1 b2, start, length). Bank "0001" = configuration,
-# "0101" = names, "0000" = live memory.
-MEMORY_BLOCKS: tuple[tuple[str, str, int, int], ...] = (
-    ("config", "0001", 0x0000, 0x10000),
-    ("names", "0101", 0x0000, 0x4000),
-    ("live_0700", "0000", 0x0700, 0x0100),
-    ("live_2000", "0000", 0x2000, 0x0100),
-    # System info string and the name table pointers (0x4014-0x4029).
-    ("live_4000", "0000", 0x4000, 0x0040),
-    # Output state register read as the integration reads it on a 10100.
-    ("register_2003", "0000", 0x2003, 0x0040),
+SNAPSHOT_LIFETIME = 600  # seconds the readable copy can be downloaded
+PRIVATE_COPY = "PRIVATE COPY"
+PRIVATE_COPY_TEXT = (
+    "Readable copy of the encrypted report with the same report_id. It may "
+    "contain names, the serial number and addresses, and at Full "
+    "confidential also PINs, phone numbers and passwords: do not share it, "
+    "and delete it when you no longer need it."
 )
-CHUNK = 250
-REDACTED_BYTE = 0xEE
-CODE_RECORD = 6
-CODE_TABLE_MIN_RECORDS = 8
+SHARE_TEXT = "This file can be attached to a GitHub issue."
+_REDACT = {CONF_PIN, CONF_PASSWORD, CONF_USERNAME, CONF_HOST, CONF_CODE_HASH}
 
 
-def _code_record(record: bytes) -> bool:
-    return all(b <= 9 or b == 0xFF for b in record) and sum(b <= 9 for b in record) >= 4
-
-
-def _looks_like_codes(table: bytes) -> bool:
-    """Real codes use most digits; configuration tables of small values do not."""
-    digits = [b for b in table if b <= 9]
-    records = [table[i : i + CODE_RECORD] for i in range(0, len(table), CODE_RECORD)]
-    varied = sum(len({b for b in r if b <= 9}) >= 3 for r in records)
-    return len(set(digits)) >= 7 and varied >= 0.3 * len(records)
-
-
-def redact_codes(data: bytes, pin: str | None) -> tuple[bytes, list[list[int]]]:
-    """Overwrite codes, phone numbers and the configured PIN; return the ranges.
-
-    - Code tables: at least CODE_TABLE_MIN_RECORDS consecutive 6-byte records
-      made only of digits (one per byte) and 0xFF padding, using most of the
-      ten digits. On the reference SmartLiving 10100 the user/installer codes
-      are such a table (configuration memory 0xA4C7, 104 records).
-    - Runs of 8 or more ASCII digits: telephone numbers of the dialler
-      (0x0022, 0x0042, ... on the reference panel) and similar identifiers.
-    - The configured PIN wherever it appears (one digit per byte, ASCII, BCD).
-    """
-    out = bytearray(data)
-    ranges: list[list[int]] = []
-
-    def wipe(start: int, end: int) -> None:
-        out[start:end] = bytes([REDACTED_BYTE]) * (end - start)
-        ranges.append([start, end])
-
-    pos = 0
-    while pos + CODE_RECORD * CODE_TABLE_MIN_RECORDS <= len(out):
-        count = 0
-        while pos + CODE_RECORD * (count + 1) <= len(out) and _code_record(
-            bytes(out[pos + CODE_RECORD * count : pos + CODE_RECORD * (count + 1)])
-        ):
-            count += 1
-        end = pos + CODE_RECORD * count
-        if count >= CODE_TABLE_MIN_RECORDS and _looks_like_codes(bytes(out[pos:end])):
-            wipe(pos, end)
-            pos = end
-        elif count >= CODE_TABLE_MIN_RECORDS:
-            pos = end
-        else:
-            pos += 1
-
-    pos = 0
-    while pos < len(out):
-        end = pos
-        while end < len(out) and 0x30 <= out[end] <= 0x39:
-            end += 1
-        if end - pos >= 8:
-            wipe(pos, end)
-        pos = max(end, pos + 1)
-
-    if pin and pin.isdigit():
-        patterns = {bytes(int(c) for c in pin), pin.encode()}
-        if len(pin) % 2 == 0:
-            patterns.add(bytes.fromhex(pin))
-        for pattern in patterns:
-            start = out.find(pattern)
-            while start >= 0:
-                wipe(start, start + len(pattern))
-                start = out.find(pattern, start + 1)
-    return bytes(out), sorted(ranges)
-
-
-def _read_block(api: InimAlarmAPI, bank: str, start: int, length: int) -> tuple[bytes, list[int]]:
-    """Read one memory block; unreadable chunks are returned as zeros and listed."""
-    data = bytearray()
-    failed: list[int] = []
-    for address in range(start, start + length, CHUNK):
-        size = min(CHUNK, start + length - address)
-        frame = f"00{bank}{address:04x}{size:04x}"
-        if not api._is_connected:
-            time.sleep(2.2)  # the SmartLAN delays a connection that follows a closed one
-            api.connect()
-        response = api._send_command_core(
-            frame + api.calculate_checksum(frame), expect_specific_response_len=size + 1
-        )
-        if response and len(response) >= size * 2:
-            data += bytes.fromhex(response[: size * 2])
-        else:
-            failed.append(address)
-            data += bytes(size)
-            api.disconnect()
-    return bytes(data), failed
-
-
-def read_memory_snapshot(api: InimAlarmAPI) -> dict[str, Any]:
-    """Read the diagnostic memory blocks under the API lock (blocks polling)."""
-    started = time.monotonic()
-    blocks: dict[str, Any] = {}
-    with api._api_lock:
-        try:
-            if not api._is_connected and not api.connect():
-                return {"error": "connection failed"}
-            for label, bank, start, length in MEMORY_BLOCKS:
-                data, failed = _read_block(api, bank, start, length)
-                redacted: list[list[int]] = []
-                if label == "config":
-                    data, redacted = redact_codes(data, getattr(api, "pin_code_str", None))
-                blocks[label] = {
-                    "bank": bank,
-                    "start": start,
-                    "hex": data.hex(),
-                    "unreadable_chunks": failed,
-                    "redacted_ranges": redacted,
-                }
-        finally:
-            if getattr(api, "keep_connection_open", False) and api._is_connected:
-                api._last_io = time.monotonic()
-            else:
-                api.disconnect()
-    return {"seconds": round(time.monotonic() - started, 1), "blocks": blocks}
+def _now() -> float:
+    """Seconds on a monotonic clock (replaceable in tests)."""
+    return time.monotonic()
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
-    """Return diagnostics for a config entry."""
-    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
-    api: InimAlarmAPI | None = entry_data.get(DATA_API_CLIENT)
-    coordinator = entry_data.get(DATA_COORDINATOR)
-    initial = entry.data.get("initial_panel_config") or {}
+    """The system report at the chosen level."""
+    state = report_state(hass, entry.entry_id)
+    snapshot = state.snapshot
+    if snapshot is not None and snapshot.expires < _now():
+        snapshot = state.snapshot = None
+    if snapshot is not None and snapshot.level is state.level:
+        # Second download: the readable copy, then back to Redacted
+        async_set_level(hass, entry.entry_id, Level.REDACTED)
+        return {PRIVATE_COPY: PRIVATE_COPY_TEXT, **snapshot.report}
 
-    memory: dict[str, Any]
-    if not entry.options.get(CONF_DIAGNOSTIC_MEMORY, False):
-        memory = {
-            "skipped": "enable 'Include a copy of the panel memory in diagnostics' "
-            "in the integration options to add it"
-        }
-    elif api is None:
-        memory = {"error": "integration not loaded"}
-    else:
-        try:
-            memory = await hass.async_add_executor_job(read_memory_snapshot, api)
-        except Exception as err:  # diagnostics must not fail because of the panel
-            _LOGGER.warning("Memory snapshot for diagnostics failed: %s", err)
-            memory = {"error": str(err)}
+    level = state.level
+    report_id = secrets.token_hex(8)
+    data = await _async_report_input(hass, entry, report_id, Level.REDACTED)
+    # Building a report takes tenths of a second: not in the event loop
+    redacted = _finish(await hass.async_add_executor_job(build_report, data))
+    if level is Level.REDACTED:
+        return redacted
 
+    full = _finish(
+        await hass.async_add_executor_job(build_report, _at_level(data, level))
+    )
+    envelope = await hass.async_add_executor_job(
+        lambda: encrypt(report_text(full), report_id=report_id, level=str(level))
+    )
+    if current_report_state(hass, entry.entry_id) is not state:
+        # The entry was unloaded during the reads: its level was dropped,
+        # so this download gets the Redacted report and nothing waits
+        return redacted
+    state.snapshot = Snapshot(report_id, level, full, _now() + SNAPSHOT_LIFETIME)
+
+    @callback
+    def expire(_when: datetime) -> None:
+        state.expired()
+        if state.snapshot is not None and state.snapshot.report_id == report_id:
+            async_set_level(hass, entry.entry_id, Level.REDACTED)
+
+    state.expire_later(async_call_later(hass, SNAPSHOT_LIFETIME, expire))
+    await _async_notify(hass, entry)
     return {
-        "entry": {
-            "data": async_redact_data(
-                {k: v for k, v in entry.data.items() if k != "initial_panel_config"},
-                TO_REDACT,
-            ),
-            "options": async_redact_data(dict(entry.options), TO_REDACT),
-        },
-        "panel": {
-            "system_info": initial.get("system_info"),
-            "panel_model": getattr(api, "panel_model", None),
-            "zone_command_indexes": initial.get("zone_command_indexes"),
-            "outputs": initial.get("outputs"),
-            "hardware": getattr(api, "panel_hardware_key", None),
-            "name_pointers": initial.get("name_pointers"),
-        },
-        "live_data": coordinator.data if coordinator else None,
-        "memory": memory,
+        "report_version": full["report_version"],
+        "report_id": report_id,
+        "level": str(level),
+        "share": SHARE_TEXT,
+        "encrypted": envelope,
+        "redacted_view": redacted,
     }
+
+
+async def async_get_device_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
+) -> dict[str, Any]:
+    """The same report as the entry's (one device per entry)."""
+    return await async_get_config_entry_diagnostics(hass, entry)
+
+
+def _at_level(data: ReportInput, level: Level) -> ReportInput:
+    """The same reading at another level: every other field kept."""
+    return replace(data, level=level)
+
+
+def _finish(report: dict[str, Any]) -> dict[str, Any]:
+    """A second net: the entry's credentials never pass, whatever the level."""
+    if isinstance(report.get("integration"), dict):
+        report["integration"] = async_redact_data(report["integration"], _REDACT)
+    return report
+
+
+async def _async_notify(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    texts = await async_texts(hass)
+    persistent_notification.async_create(
+        hass,
+        texts("notification_system_report_message"),
+        title=texts("notification_system_report_title"),
+        notification_id=f"{DOMAIN}_{entry.entry_id}_system_report",
+    )
+
+
+def _entities(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
+    registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_"
+    return [
+        {
+            "kind": item.domain,
+            "unique_suffix": item.unique_id.removeprefix(prefix),
+            "enabled": item.disabled_by is None,
+            "entity_id": item.entity_id,
+            "name": item.name or item.original_name,
+        }
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+    ]
+
+
+def _integration_state(
+    hass: HomeAssistant, entry: ConfigEntry, panel: SmartLivingPanel
+) -> dict[str, Any]:
+    """The repairs' side of the report: issues raised, the last checks of
+    the PIN and of the configuration, the panel clock, slow polling mode,
+    and the reads since the entry was loaded (see link_stats.py).
+
+    Only counts, times, flags, group names, error kinds and the names of
+    stored blocks: no PIN, no label, no address.
+    """
+    state: dict[str, Any] = {
+        "repairs": {
+            "issues": active_issues(hass, entry.entry_id),
+            "reauth_in_progress": any(
+                entry.async_get_active_flows(hass, {SOURCE_REAUTH})
+            ),
+        }
+    }
+    coordinator = (hass.data.get(DOMAIN, {}).get(entry.entry_id) or {}).get(
+        DATA_COORDINATOR
+    )
+    if coordinator is None:  # the entry is not loaded
+        return state
+    state["pin_check"] = {
+        "found": panel.user_code_found,
+        "number": None if panel.user_code_index is None else panel.user_code_index + 1,
+        "last_check": coordinator.pin_checked,
+        "reason": coordinator.pin_check_reason,
+        "refusals": panel.pin_refusals,
+    }
+    state["configuration_check"] = coordinator.config_check.last
+    state["panel_clock"] = coordinator.clock.as_dict()
+    state["runtime"] = {
+        "slow_polling": coordinator.slow_polling,
+        "slow_polling_until": coordinator.slow_polling_until,
+        "polling_turned_off": entry.pref_disable_polling,
+    }
+    state["link"] = coordinator.link.as_dict()
+    return state
+
+
+def _temporary_panel(entry: ConfigEntry) -> SmartLivingPanel:
+    """A panel connection of our own, for an entry that is not loaded."""
+    return create_panel(
+        entry.data[CONF_HOST],
+        entry.data[CONF_PORT],
+        entry.data[CONF_PIN],
+        board=entry.data.get(CONF_BOARD, BOARD_SMARTLAN_SI),
+        username=entry.data.get(CONF_USERNAME, ""),
+        password=entry.data.get(CONF_PASSWORD, ""),
+    )
+
+
+async def _async_report_input(
+    hass: HomeAssistant, entry: ConfigEntry, report_id: str, level: Level
+) -> ReportInput:
+    """Read the panel through the entry's own connection (or a temporary one)."""
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id) or {}
+    loaded = entry_data.get(DATA_PANEL)
+    temporary = loaded is None
+    # The entry is not loaded: the board is free for a connection of our own
+    panel = _temporary_panel(entry) if loaded is None else loaded
+    reads, read_error = None, None
+    try:
+        reads = await panel.read_report()
+    except (TransportError, ProtocolError, OSError) as err:
+        read_error = type(err).__name__
+    finally:
+        if temporary:
+            await panel.close()
+    board = entry.data.get(CONF_BOARD, BOARD_SMARTLAN_SI)
+    # The SmartLAN/SI board answers over TCP from anywhere; else (or when it
+    # is in use) the broadcast search, which only reaches its own network
+    reply, source = None, None
+    if board == BOARD_SMARTLAN_SI:
+        reply = await panel.board_reply()
+        source = "tcp" if reply is not None else None
+    if reply is None:
+        reply = await async_board_reply(entry.data[CONF_HOST], board)
+        source = "udp" if reply is not None else None
+    integration = await async_get_integration(hass, DOMAIN)
+    user_code = None
+    if panel.user_code_index is not None or panel.user_code_found:
+        user_code = {
+            "found": panel.user_code_found,
+            "number": None
+            if panel.user_code_index is None
+            else panel.user_code_index + 1,
+            "areas": sorted(panel.user_areas),
+        }
+        if (code := panel.user_code) is not None:
+            code_type = code.type
+            user_code |= {
+                "type": None if code_type is None else code_type.name.lower(),
+                "remote_access": code.remote_access,
+                "enabling_timer": code.enabling_timer,
+                # In the panel's output numbering (terminals, then O1-O3)
+                "outputs": sorted(
+                    [terminal_output_number(t, panel.model) for t in code.outputs]
+                    + [fixed_output_number(f, panel.model) for f in code.fixed_outputs]
+                ),
+            }
+    stats = panel.transport.stats
+    facts = EntryFacts(
+        title=entry.title,
+        entry_version=f"{entry.version}.{entry.minor_version}",
+        integration_version=str(integration.version),
+        board=board,
+        host=entry.data[CONF_HOST],
+        port=entry.data[CONF_PORT],
+        options=dict(entry.options),
+        stored_config=entry.data.get(DATA_INITIAL_PANEL_CONFIG) or {},
+        entities=_entities(hass, entry),
+        pin=entry.data.get(CONF_PIN),
+        username=entry.data.get(CONF_USERNAME) or None,
+        password=entry.data.get(CONF_PASSWORD) or None,
+    )
+    return ReportInput(
+        report_id=report_id,
+        created=dt_util.now().isoformat(timespec="seconds"),
+        level=level,
+        entry=facts,
+        reads=reads,
+        read_error=read_error,
+        board_reply=reply,
+        board_reply_source=source,
+        transport_stats=stats.as_dict(),
+        trace=list(stats.trace),
+        user_code=user_code,
+        integration_state=_integration_state(hass, entry, panel),
+    )

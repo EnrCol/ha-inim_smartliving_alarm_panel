@@ -1,5 +1,4 @@
 {
-  "name": "INIM SmartLiving Alarm (unofficial)",
-  "country": "IT",
-  "homeassistant": "2025.10.0"
+  "name": "Inim SmartLiving Alarm",
+  "homeassistant": "2026.1.0"
 }

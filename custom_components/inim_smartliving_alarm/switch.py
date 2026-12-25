@@ -1,76 +1,56 @@
-"""Platform for switch entities for the Inim Alarm integration (areas, zones, outputs)."""
+"""Platform for switch entities for the Inim Alarm integration.
 
-import functools
+Areas, zone bypass, outputs, and the panel's slow polling mode.
+"""
+
+from datetime import datetime
 import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
+from .api import SmartLivingPanel
+from .attribute_values import area_mode_text, area_status_text, switch_arm_mode
 from .const import (
-    CONF_LIMIT_AREAS,
-    CONF_LIMIT_ZONES,
-    CONF_PANEL_MODEL,
+    BOARD_SMARTLAN_SI,
+    CONF_AREA_SWITCH_ARM_MODE_BY_AREA,
+    CONF_AREA_SWITCHES_DEFAULT_ARM_MODE,
+    CONF_AREAS,
+    CONF_BOARD,
     CONF_PANEL_NAME,
-    DATA_API_CLIENT,
+    CONF_ZONES,
     DATA_COORDINATOR,
     DATA_INITIAL_PANEL_CONFIG,
-    DEFAULT_LIMIT_AREAS,
-    DEFAULT_LIMIT_ZONES,
-    DEFAULT_PANEL_MODEL,
+    DATA_PANEL,
+    DEFAULT_AREA_SWITCHES_ARM_MODE,
     DEFAULT_PANEL_NAME,
     DOMAIN,
-    KEY_INIT_AREA_NAMES,
-    KEY_INIT_AREAS,
-    KEY_INIT_SYSTEM_INFO,
-    KEY_INIT_SYSTEM_INFO_TYPE,
-    KEY_INIT_SYSTEM_INFO_VERSION,
-    KEY_INIT_ZONE_NAMES,
-    KEY_INIT_ZONES,
-    KEY_INIT_ZONES_CONFIG,
-    KEY_INIT_ZONES_CONFIG_DETAILED,
-    KEY_LIVE_AREA_STATUSES_MAP,
-    KEY_LIVE_AREAS_STATUS,
-    KEY_LIVE_OUTPUTS_STATUS,
-    KEY_LIVE_ZONE_EXCLUDED_STATUSES_MAP,
-    KEY_LIVE_ZONES_EXCLUDED_STATUS,
 )
-from .inim_api import InimAlarmAPI
-from .panel_profiles import PANEL_MODEL_10100
+from .entity import InimCoordinatorEntity, name_item, panel_device_info
+from .errors import async_send_command, check_operable
+from .ha_code import Guard, refuse_if_restricted, zone_in_armed_area
+from .outputs import InimOutputEntity
+from .protocol.commands import ArmMode
+from .readiness import async_arm
+from .selection import (
+    imported_outputs,
+    is_dimmer,
+    selected,
+)
+from .stored_config import (
+    area_label,
+    zone_label,
+    zones_to_create,
+)
 
 _LOGGER = logging.getLogger(__name__)
-
-# Fallback only, used when the terminal table could not be read from the panel
-# at setup (see panel_profiles.build_zone_command_indexes). These are the
-# indexes of the reference installation: other installations differ.
-# SmartLiving 10100/10100L command index map confirmed by field scans on the
-# test panel. Live 0x2002 state uses zone_id directly, but write command 0x2009
-# uses a physical/logical terminal command index with gaps for expansions,
-# unused terminals, outputs, and radio devices.
-SMARTLIVING_10100_ZONE_COMMAND_INDEX_MAP: dict[int, int] = {
-    1: 0,
-    2: 1,
-    3: 2,
-    4: 3,
-    5: 4,
-    6: 5,
-    7: 6,
-    8: 7,
-    9: 8,
-    10: 9,
-    12: 35,
-    13: 36,
-    14: 37,
-    28: 40,
-    29: 41,
-    30: 42,
-    31: 43,
-    32: 44,
-}
 
 
 async def async_setup_entry(
@@ -84,205 +64,72 @@ async def async_setup_entry(
     )
 
     coordinator = hass.data[DOMAIN][entry.entry_id][DATA_COORDINATOR]
-    api_client: InimAlarmAPI = hass.data[DOMAIN][entry.entry_id][DATA_API_CLIENT]
+    panel: SmartLivingPanel = hass.data[DOMAIN][entry.entry_id][DATA_PANEL]
 
     initial_panel_config = entry.data.get(DATA_INITIAL_PANEL_CONFIG, {})
-    system_info = initial_panel_config.get(KEY_INIT_SYSTEM_INFO, {})
     panel_display_name = entry.data.get(CONF_PANEL_NAME, DEFAULT_PANEL_NAME)
-    panel_model = entry.options.get(
-        CONF_PANEL_MODEL,
-        entry.data.get(CONF_PANEL_MODEL, DEFAULT_PANEL_MODEL),
-    )
 
     switches_to_add = []
 
-    # --- Setup Area Switches ---
-    area_data = initial_panel_config.get(KEY_INIT_AREAS, {})
-    all_area_names = area_data.get(KEY_INIT_AREA_NAMES, []) if area_data else []
-
-    limit_areas = entry.options.get(
-        CONF_LIMIT_AREAS, entry.data.get(CONF_LIMIT_AREAS, DEFAULT_LIMIT_AREAS)
-    )
-
-    if not all_area_names:
-        _LOGGER.warning(
-            "No area names found in initial config for %s. Cannot create area switches",
-            entry.title,
-        )
-        return
-
-    num_areas_to_create = min(len(all_area_names), limit_areas)
-    _LOGGER.debug(
-        "Setting up %s Area Switches (Limit: %s, Available: %s)",
-        num_areas_to_create,
-        limit_areas,
-        len(all_area_names),
-    )
-
-    for i in range(num_areas_to_create):
-        area_id_1_based = i + 1
-        area_name = (
-            all_area_names[i] if all_area_names[i] else f"Area {area_id_1_based}"
-        )
+    # --- Area switches: every selected area of the model ---
+    areas = selected(entry.options, initial_panel_config, CONF_AREAS)
+    _LOGGER.debug("Setting up area switches for areas %s", areas)
+    for area_id_1_based in areas:
         switches_to_add.append(
             InimAreaSwitch(
                 coordinator,
-                api_client,
+                panel,
                 entry,
                 panel_display_name,
-                system_info,
                 area_id_1_based,
-                area_name,
+                area_label(initial_panel_config, area_id_1_based),
             )
         )
 
-    # --- Setup Zone Enabled Switches ---
-    zone_names_data = initial_panel_config.get(KEY_INIT_ZONES, {})
-    all_zone_names = (
-        zone_names_data.get(KEY_INIT_ZONE_NAMES, []) if zone_names_data else []
+    # --- Zone bypass switches: a switch needs the terminal's physical slot ---
+    zones = zones_to_create(
+        initial_panel_config,
+        selected(entry.options, initial_panel_config, CONF_ZONES),
     )
-
-    limit_zones = entry.options.get(
-        CONF_LIMIT_ZONES, entry.data.get(CONF_LIMIT_ZONES, DEFAULT_LIMIT_ZONES)
-    )
-
-    num_zones_to_create = min(len(all_zone_names), limit_zones)
-
-    if all_zone_names:
-        if panel_model == PANEL_MODEL_10100:
-            # SmartLiving 10100/10100L: read state at 0x2002 is a direct zone
-            # bitmask, but write command 0x2009 uses a physical/logical command
-            # index. Only expose switches for named zones with a known, field-
-            # confirmed command index.
-            panel_indexes = (initial_panel_config.get("zone_command_indexes") or {}).get(
-                "zone_command_indexes"
-            )
-            if panel_indexes:
-                zone_command_index_map = {int(z): int(i) for z, i in panel_indexes.items()}
-                index_mode = "panel_terminal_table"
-            else:
-                zone_command_index_map = SMARTLIVING_10100_ZONE_COMMAND_INDEX_MAP
-                index_mode = "built_in_map"
-                _LOGGER.warning(
-                    "Zone exclusion command indexes not read from the panel; using the "
-                    "built-in map of the reference installation. Refresh the initial "
-                    "panel config to read them."
-                )
-            created_10100_zone_switches = 0
-            skipped_empty_zone_names = 0
-            skipped_without_command_index = 0
-            _LOGGER.debug(
-                "Setting up SmartLiving 10100/10100L zone exclusion switches using the panel terminal table "
-                "(Limit: %s, Available: %s)",
-                limit_zones,
-                len(all_zone_names),
-            )
-
-            for zone_index_0_based in range(num_zones_to_create):
-                zone_id_1_based = zone_index_0_based + 1
-                display_zone_name = (all_zone_names[zone_index_0_based] or "").strip()
-
-                # Avoid exposing empty/unprogrammed slots as controllable bypass switches.
-                if not display_zone_name:
-                    skipped_empty_zone_names += 1
-                    continue
-
-                command_index = zone_command_index_map.get(zone_id_1_based)
-                if command_index is None:
-                    skipped_without_command_index += 1
-                    _LOGGER.info(
-                        "Skipping SmartLiving 10100/10100L zone switch for Zone %s (%s): no exclusion command index (no input terminal)",
-                        zone_id_1_based,
-                        display_zone_name,
-                    )
-                    continue
-
-                switches_to_add.append(
-                    InimZoneEnabledSwitch(
-                        coordinator,
-                        api_client,
-                        entry,
-                        panel_display_name,
-                        system_info,
-                        zone_id_1_based,
-                        display_zone_name,
-                        command_index,
-                        index_mode,
-                    )
-                )
-                created_10100_zone_switches += 1
-
-            _LOGGER.info(
-                "Added %s SmartLiving 10100/10100L zone exclusion switches for %s; "
-                "skipped %s empty zone-name slots and %s named zones without command index",
-                created_10100_zone_switches,
-                entry.title,
-                skipped_empty_zone_names,
-                skipped_without_command_index,
-            )
-        else:
-            zones_config = initial_panel_config.get(KEY_INIT_ZONES_CONFIG, {})
-            zones_config_detailed = (
-                zones_config.get(KEY_INIT_ZONES_CONFIG_DETAILED, []) if zones_config else []
-            )
-
-            if zones_config_detailed:
-                zones_to_process = zones_config_detailed[:num_zones_to_create]
-                _LOGGER.debug(
-                    "Setting up %s Zone Enabled Switches (Limit: %s, Available: %s)",
-                    len(zones_to_process),
-                    limit_zones,
-                    len(zones_config_detailed),
-                )
-
-                skipped_without_internal_index = 0
-                for zone_detail in zones_to_process:
-                    zone_index_0_based = zone_detail.get("zone_index")
-                    internal_index = zone_detail.get("internal_index")
-
-                    if zone_index_0_based is not None and internal_index is not None:
-                        zone_id_1_based = zone_index_0_based + 1
-
-                        display_zone_name = (
-                            all_zone_names[zone_index_0_based]
-                            if zone_index_0_based < len(all_zone_names)
-                            else f"Zone {zone_id_1_based}"
-                        )
-
-                        switches_to_add.append(
-                            InimZoneEnabledSwitch(
-                                coordinator,
-                                api_client,
-                                entry,
-                                panel_display_name,
-                                system_info,
-                                zone_id_1_based,
-                                display_zone_name,
-                                internal_index,
-                                "internal_index_map",
-                            )
-                        )
-                    else:
-                        skipped_without_internal_index += 1
-                        _LOGGER.debug(
-                            "Skipping zone switch due to missing 'zone_index' or 'internal_index' in config details: %s",
-                            zone_detail,
-                        )
-
-                if skipped_without_internal_index:
-                    _LOGGER.info(
-                        "Skipped %s zone exclusion switches for %s because no valid internal_index was available",
-                        skipped_without_internal_index,
-                        entry.title,
-                    )
-
-    # --- Output switches (relay, OC1, OC2 and terminals programmed as outputs) ---
-    for output in initial_panel_config.get("outputs") or []:
+    if without_slot := [zone.number for zone in zones if zone.slot is None]:
+        _LOGGER.debug(
+            "%s: no bypass switch for zones %s: their terminal is in no physical slot",
+            entry.title,
+            ", ".join(str(number) for number in without_slot),
+        )
+    _LOGGER.debug("Setting up zone bypass switches for %s zones", len(zones))
+    for zone in zones:
+        if zone.slot is None:
+            continue
         switches_to_add.append(
-            InimOutputSwitch(
-                coordinator, api_client, entry, panel_display_name, system_info, output
+            InimZoneEnabledSwitch(
+                coordinator,
+                panel,
+                entry,
+                panel_display_name,
+                zone.number,
+                zone_label(initial_panel_config, zone.number),
+                zone.slot,
+                second_zone=zone.second_zone,
             )
         )
+
+    # --- Outputs switched on and off (dimmers are lights) ---
+    for item in imported_outputs(entry.options, initial_panel_config):
+        if item.address is not None and not is_dimmer(item):
+            switches_to_add.append(
+                InimOutputSwitch(
+                    coordinator,
+                    panel,
+                    entry,
+                    panel_display_name,
+                    item,
+                )
+            )
+
+    # --- Slow polling mode: for the board that accepts one client at a time ---
+    if entry.data.get(CONF_BOARD, BOARD_SMARTLAN_SI) == BOARD_SMARTLAN_SI:
+        switches_to_add.append(InimSlowPollingSwitch(coordinator, entry))
 
     if switches_to_add:
         async_add_entities(switches_to_add)
@@ -295,29 +142,30 @@ async def async_setup_entry(
         _LOGGER.info("No Inim Alarm switch entities added for %s", entry.title)
 
 
-class InimAreaSwitch(CoordinatorEntity, SwitchEntity):
-    """Representation of an Inim Alarm Area as a switch."""
+class InimAreaSwitch(InimCoordinatorEntity, SwitchEntity):
+    """An Inim area as a switch: on in any armed mode.
+
+    Turning it on arms in the mode chosen in the options (total by default).
+    """
 
     def __init__(
         self,
         coordinator: Any,
-        api_client: InimAlarmAPI,
+        panel: SmartLivingPanel,
         config_entry: ConfigEntry,
         panel_display_name: str,
-        system_info: dict[str, Any],
         area_id_1_based: int,
         area_name: str,
     ) -> None:
         """Initialize the Area Switch."""
         super().__init__(coordinator)
-        self.api_client = api_client
+        self.panel = panel
         self.config_entry = config_entry
         self._panel_display_name = panel_display_name
-        self._system_info = system_info
         self._area_id_1_based = area_id_1_based
         self._area_name = area_name
 
-        self._attr_name = f"{self._panel_display_name} Area {self._area_id_1_based} ({self._area_name})"
+        name_item(self, "area", "Area", self._area_id_1_based, area_name)
         self._attr_unique_id = (
             f"{config_entry.entry_id}_area_switch_{self._area_id_1_based}"
         )
@@ -327,18 +175,12 @@ class InimAreaSwitch(CoordinatorEntity, SwitchEntity):
     @property
     def suggested_object_id(self) -> str | None:
         """Return a suggested object ID for the entity."""
-        return f"{self._panel_display_name}_area_{self._area_id_1_based}"
+        return f"area_{self._area_id_1_based}"
 
     @property
     def device_info(self) -> DeviceInfo:
         """Return device information for the entity."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.config_entry.entry_id)},
-            name=self._panel_display_name,
-            manufacturer="Inim Electronics",
-            model=self._system_info.get(KEY_INIT_SYSTEM_INFO_TYPE, "SmartLiving"),
-            sw_version=self._system_info.get(KEY_INIT_SYSTEM_INFO_VERSION, "Unknown"),
-        )
+        return panel_device_info(self.config_entry)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -346,15 +188,8 @@ class InimAreaSwitch(CoordinatorEntity, SwitchEntity):
         self.async_write_ha_state()
 
     def _update_state_from_coordinator(self) -> None:
-        new_is_on = False
-        if self.coordinator.data and self.coordinator.data.get(KEY_LIVE_AREAS_STATUS):
-            area_statuses = self.coordinator.data[KEY_LIVE_AREAS_STATUS].get(
-                KEY_LIVE_AREA_STATUSES_MAP, {}
-            )
-            status_text = area_statuses.get(self._area_id_1_based)
-            if status_text and status_text.lower() == "armed":
-                new_is_on = True
-        self._attr_is_on = new_is_on
+        mode = self.area_mode(self._area_id_1_based)
+        self._attr_is_on = mode is not None and mode.armed
         self._attr_icon = (
             "mdi:shield-check" if self._attr_is_on else "mdi:shield-off-outline"
         )
@@ -365,82 +200,95 @@ class InimAreaSwitch(CoordinatorEntity, SwitchEntity):
         return self._attr_is_on
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the switch on (arm the area)."""
+        """Turn the switch on (arm the area in the configured mode)."""
         _LOGGER.info("Arming Area %s (%s)", self._area_id_1_based, self._area_name)
-
-        # Use functools.partial to pre-fill keyword arguments
-        func_to_call = functools.partial(
-            self.api_client.execute_arm_disarm_areas,
-            areas_to_arm=[self._area_id_1_based],
+        refuse_if_restricted(
+            self.config_entry, self._context, {Guard.ARM}, target=self._area_name
         )
-        success = await self.hass.async_add_executor_job(func_to_call)
+        self._check_operable()
 
-        if success:
-            self._attr_is_on = True  # Optimistic update
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
-            _LOGGER.info("ARM command for Area %s acknowledged", self._area_id_1_based)
-        else:
-            _LOGGER.error("Failed to arm Area %s", self._area_id_1_based)
+        options = self.config_entry.options
+        # This area's own mode, else the default of every area switch
+        option = (options.get(CONF_AREA_SWITCH_ARM_MODE_BY_AREA) or {}).get(
+            str(self._area_id_1_based)
+        ) or options.get(
+            CONF_AREA_SWITCHES_DEFAULT_ARM_MODE, DEFAULT_AREA_SWITCHES_ARM_MODE
+        )
+        mode = switch_arm_mode(option)
+        await async_arm(
+            self.hass,
+            self.config_entry,
+            lambda check: self.panel.arm_areas(
+                {self._area_id_1_based: mode}, on_not_ready=check
+            ),
+            self._area_name,
+        )
+        self._attr_is_on = True  # Optimistic update
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
+        _LOGGER.info("ARM command for Area %s acknowledged", self._area_id_1_based)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off (disarm the area)."""
         _LOGGER.info("Disarming Area %s (%s)", self._area_id_1_based, self._area_name)
-
-        # Use functools.partial to pre-fill keyword arguments
-        func_to_call = functools.partial(
-            self.api_client.execute_arm_disarm_areas,
-            areas_to_disarm=[self._area_id_1_based],
+        refuse_if_restricted(
+            self.config_entry, self._context, {Guard.DISARM}, target=self._area_name
         )
-        success = await self.hass.async_add_executor_job(func_to_call)
+        self._check_operable()
 
-        if success:
-            self._attr_is_on = False  # Optimistic update
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
-            _LOGGER.info(
-                "DISARM command for Area %s acknowledged", self._area_id_1_based
-            )
-        else:
-            _LOGGER.error("Failed to disarm Area %s", self._area_id_1_based)
+        await async_send_command(
+            self.panel.arm_areas({self._area_id_1_based: ArmMode.DISARM}),
+            self._area_name,
+        )
+        self._attr_is_on = False  # Optimistic update
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
+        _LOGGER.info("DISARM command for Area %s acknowledged", self._area_id_1_based)
+
+    def _check_operable(self) -> None:
+        """Refuse before sending if the user code may not operate the area."""
+        check_operable(
+            self.panel,
+            self.config_entry.data.get(DATA_INITIAL_PANEL_CONFIG, {}),
+            self._area_name,
+            areas=(self._area_id_1_based,),
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Additional Attributes."""
         attrs = {"area_id": self._area_id_1_based, "area_name": self._area_name}
-        if self.coordinator.data and self.coordinator.data.get(KEY_LIVE_AREAS_STATUS):
-            area_statuses = self.coordinator.data[KEY_LIVE_AREAS_STATUS].get(
-                KEY_LIVE_AREA_STATUSES_MAP, {}
-            )
-            attrs["status_text"] = area_statuses.get(self._area_id_1_based, "Unknown")
+        if self.status is not None:
+            mode = self.area_mode(self._area_id_1_based)
+            attrs["status_text"] = "Unknown" if mode is None else area_status_text(mode)
+            attrs["arming_mode"] = "unknown" if mode is None else area_mode_text(mode)
         return attrs
 
 
-class InimZoneEnabledSwitch(CoordinatorEntity, SwitchEntity):
+class InimZoneEnabledSwitch(InimCoordinatorEntity, SwitchEntity):
     """Representation of an Inim Zone's enabled status as a switch. ON = Enabled, OFF = Excluded."""
 
     def __init__(
         self,
         coordinator: Any,
-        api_client: InimAlarmAPI,
+        panel: SmartLivingPanel,
         config_entry: ConfigEntry,
         panel_display_name: str,
-        system_info: dict[str, Any],
         zone_id_1_based: int,
         zone_name: str,
-        zone_command_index: int,
-        zone_command_index_mode: str,
+        zone_internal_index: int,
+        *,
+        second_zone: bool = False,
     ) -> None:
         super().__init__(coordinator)
-        self.api_client = api_client
+        self.panel = panel
         self.config_entry = config_entry
         self._panel_display_name = panel_display_name
-        self._system_info = system_info
         self._zone_id_1_based = zone_id_1_based
         self._zone_name = zone_name
-        self._zone_command_index = zone_command_index
-        self._zone_command_index_mode = zone_command_index_mode
-        self._attr_name = f"{self._panel_display_name} Zone {self._zone_id_1_based} Enabled ({self._zone_name})"
+        self._zone_internal_index = zone_internal_index
+        self._second_zone = second_zone  # the second zone of a double terminal
+        name_item(self, "zone_included", "Zone", self._zone_id_1_based, zone_name)
         self._attr_unique_id = (
             f"{config_entry.entry_id}_zone_enabled_switch_{self._zone_id_1_based}"
         )
@@ -449,18 +297,12 @@ class InimZoneEnabledSwitch(CoordinatorEntity, SwitchEntity):
     @property
     def suggested_object_id(self) -> str | None:
         """Return a suggested object ID for the entity."""
-        return f"{self._panel_display_name}_zone_{self._zone_id_1_based}"
+        return f"zone_{self._zone_id_1_based}"
 
     @property
     def device_info(self) -> DeviceInfo:
         """Return device information for the entity."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.config_entry.entry_id)},
-            name=self._panel_display_name,
-            manufacturer="Inim Electronics",
-            model=self._system_info.get(KEY_INIT_SYSTEM_INFO_TYPE, "SmartLiving"),
-            sw_version=self._system_info.get(KEY_INIT_SYSTEM_INFO_VERSION, "Unknown"),
-        )
+        return panel_device_info(self.config_entry)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -468,19 +310,8 @@ class InimZoneEnabledSwitch(CoordinatorEntity, SwitchEntity):
         self.async_write_ha_state()
 
     def _update_state_from_coordinator(self) -> None:
-        # Default to ON (enabled)
-        new_is_on = True
-        if self.coordinator.data and self.coordinator.data.get(
-            KEY_LIVE_ZONES_EXCLUDED_STATUS
-        ):
-            excluded_statuses = self.coordinator.data[
-                KEY_LIVE_ZONES_EXCLUDED_STATUS
-            ].get(KEY_LIVE_ZONE_EXCLUDED_STATUSES_MAP, {})
-            status_text = excluded_statuses.get(self._zone_id_1_based)
-            # The switch is ON if the zone is 'enabled'
-            if status_text and status_text.lower() == "disabled":
-                new_is_on = False
-        self._attr_is_on = new_is_on
+        # On (included) unless the panel says the zone is bypassed
+        self._attr_is_on = self.zone_included(self._zone_id_1_based) is not False
         self._attr_icon = (
             "mdi:shield-check" if self._attr_is_on else "mdi:shield-remove-outline"
         )
@@ -493,34 +324,55 @@ class InimZoneEnabledSwitch(CoordinatorEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on (enable the zone)."""
         _LOGGER.info(
-            "Enabling Zone %s (Command Index: %s, mode: %s)",
+            "Enabling Zone %s (Internal Index: %s)",
             self._zone_id_1_based,
-            self._zone_command_index,
-            self._zone_command_index_mode,
+            self._zone_internal_index,
         )
-        func = functools.partial(
-            self.api_client.execute_set_zone_excluded_status,
-            zone_internal_index=self._zone_command_index,
-            excluded_status=False,  # False means enable
+        self._check_operable()
+        await async_send_command(
+            self.panel.bypass_zone(
+                self._zone_internal_index,
+                bypass=False,
+                second_zone=self._second_zone,
+            ),
+            self._zone_name,
         )
-        if await self.hass.async_add_executor_job(func):
-            await self.coordinator.async_request_refresh()
+        await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off (exclude/bypass the zone)."""
         _LOGGER.info(
-            "Excluding Zone %s (Command Index: %s, mode: %s)",
+            "Excluding Zone %s (Internal Index: %s)",
             self._zone_id_1_based,
-            self._zone_command_index,
-            self._zone_command_index_mode,
+            self._zone_internal_index,
         )
-        func = functools.partial(
-            self.api_client.execute_set_zone_excluded_status,
-            zone_internal_index=self._zone_command_index,
-            excluded_status=True,  # True means exclude
+        if zone_in_armed_area(
+            self.config_entry.data.get(DATA_INITIAL_PANEL_CONFIG, {}),
+            self.status,
+            self._zone_id_1_based,
+        ):
+            refuse_if_restricted(
+                self.config_entry, self._context, {Guard.BYPASS}, target=self._zone_name
+            )
+        self._check_operable()
+        await async_send_command(
+            self.panel.bypass_zone(
+                self._zone_internal_index,
+                bypass=True,
+                second_zone=self._second_zone,
+            ),
+            self._zone_name,
         )
-        if await self.hass.async_add_executor_job(func):
-            await self.coordinator.async_request_refresh()
+        await self.coordinator.async_request_refresh()
+
+    def _check_operable(self) -> None:
+        """Refuse before sending if none of the zone's areas is the user code's."""
+        check_operable(
+            self.panel,
+            self.config_entry.data.get(DATA_INITIAL_PANEL_CONFIG, {}),
+            self._zone_name,
+            zone=self._zone_id_1_based,
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -528,78 +380,88 @@ class InimZoneEnabledSwitch(CoordinatorEntity, SwitchEntity):
         return {
             "zone_id": self._zone_id_1_based,
             "zone_name": self._zone_name,
-            "command_index": self._zone_command_index,
-            "command_index_mode": self._zone_command_index_mode,
+            "internal_index": self._zone_internal_index,
         }
 
 
-class InimOutputSwitch(CoordinatorEntity, SwitchEntity):
-    """A panel output (relay, OC1, OC2 or a terminal programmed as output).
+class InimOutputSwitch(InimOutputEntity, SwitchEntity):
+    """An on/off or monostable output of the panel.
 
-    The state is read in full polling cycles and right after a command. The
-    relay is disabled by default: it usually drives the main siren.
+    A monostable output switches itself off after its time; the next poll
+    shows it off.
     """
 
-    _attr_icon = "mdi:electric-switch"
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Switch the output on."""
+        await self._async_switch(1)
 
-    def __init__(
-        self,
-        coordinator: Any,
-        api_client: InimAlarmAPI,
-        config_entry: ConfigEntry,
-        panel_display_name: str,
-        system_info: dict[str, Any],
-        output: dict[str, Any],
-    ) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Switch the output off."""
+        await self._async_switch(0)
+
+
+class InimSlowPollingSwitch(InimCoordinatorEntity, SwitchEntity, RestoreEntity):
+    """Slow polling mode: read the panel less often, so that other apps can
+    connect to the board between the reads.
+
+    It turns itself off after the time set in the Polling options; after a
+    restart it is on again if it was on and that time has not passed.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_has_entity_name = True
+    _attr_translation_key = "slow_polling"
+    _attr_icon = "mdi:timer-sand"
+
+    def __init__(self, coordinator: Any, config_entry: ConfigEntry) -> None:
+        """Initialize the switch."""
         super().__init__(coordinator)
-        self.api_client = api_client
         self.config_entry = config_entry
-        self._panel_display_name = panel_display_name
-        self._system_info = system_info
-        self._key = output["key"]
-        self._index = int(output["index"])
-        self._bit = int(output["bit"])
-        self._output_name = output["name"]
-        self._attr_name = f"{panel_display_name} Output {self._output_name}"
-        self._attr_unique_id = f"{config_entry.entry_id}_output_switch_{self._key}"
-        self._attr_entity_registry_enabled_default = self._key != "fixed_0"
-        self._update_state_from_coordinator()
+        self._attr_unique_id = f"{config_entry.entry_id}_slow_polling"
 
     @property
     def suggested_object_id(self) -> str | None:
-        return f"{self._panel_display_name}_output_{self._key}"
+        """Return a suggested object ID for the entity."""
+        return "slow_polling_mode"
 
     @property
     def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.config_entry.entry_id)},
-            name=self._panel_display_name,
-            manufacturer="Inim Electronics",
-            model=self._system_info.get(KEY_INIT_SYSTEM_INFO_TYPE, "SmartLiving"),
-            sw_version=self._system_info.get(KEY_INIT_SYSTEM_INFO_VERSION, "Unknown"),
-        )
+        """Return device information for the entity."""
+        return panel_device_info(self.config_entry)
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state_from_coordinator()
-        self.async_write_ha_state()
+    @property
+    def available(self) -> bool:
+        """Always: it can be turned off while the panel does not answer."""
+        return True
 
-    def _update_state_from_coordinator(self) -> None:
-        status = (self.coordinator.data or {}).get(KEY_LIVE_OUTPUTS_STATUS)
-        self._attr_is_on = None if status is None else self._bit in status.get("active_bits", [])
-
-    async def _async_set(self, state: int) -> None:
-        _LOGGER.info("Setting output %s (index %s) to %s", self._output_name, self._index, state)
-        func = functools.partial(self.api_client.execute_set_output, self._index, state)
-        if await self.hass.async_add_executor_job(func):
-            await self.coordinator.async_request_refresh()
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._async_set(1)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._async_set(0)
+    @property
+    def is_on(self) -> bool:
+        """Whether slow polling mode is on."""
+        return self.coordinator.slow_polling
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"output_name": self._output_name, "command_index": self._index}
+        """When the mode turns itself off (None: when turned off)."""
+        until = self.coordinator.slow_polling_until
+        return {"until": until.isoformat() if until is not None else None}
+
+    async def async_added_to_hass(self) -> None:
+        """Turn the mode on again if it was on and its time has not passed."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is None or last.state != STATE_ON or self.coordinator.slow_polling:
+            return
+        until: datetime | None = None
+        if (text := last.attributes.get("until")) is not None:
+            until = dt_util.parse_datetime(str(text))
+            if until is None:  # not a time: do not turn it on for ever
+                return
+        await self.coordinator.async_restore_slow_polling(until)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn slow polling mode on."""
+        await self.coordinator.async_set_slow_polling(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn slow polling mode off."""
+        await self.coordinator.async_set_slow_polling(False)
