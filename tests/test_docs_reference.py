@@ -7,6 +7,7 @@ option, entity and attribute is documented, and nothing documented is gone.
 
 from collections.abc import AsyncGenerator
 from contextlib import suppress
+from datetime import timedelta
 import json
 from pathlib import Path
 import re
@@ -16,8 +17,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
+from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    async_capture_events,
+    async_fire_time_changed,
+)
 import yaml
 
 from custom_components.inim_smartliving_alarm import const
@@ -36,7 +41,7 @@ from custom_components.inim_smartliving_alarm.protocol.config import (
     ZoneType,
 )
 
-from .conftest import items_form, offered
+from .conftest import items_form, offered, wait_until
 from .fake_panel import FakePanel, const as c, panel_demo
 from .test_config_flow import si_input
 
@@ -65,6 +70,7 @@ BLOCK_TITLES_IT = {
     "Attributes of the outputs": "Attributi delle uscite",
     "The panel events in detail": "Gli eventi della centrale nel dettaglio",
     "The faults in detail": "I guasti nel dettaglio",
+    "The bus devices in detail": "Le periferiche nel dettaglio",
 }
 SERVICES = yaml.safe_load((INTEGRATION / "services.yaml").read_text(encoding="utf-8"))
 SOURCE = "\n".join(
@@ -358,6 +364,12 @@ async def demo(hass: HomeAssistant) -> AsyncGenerator[ConfigEntry]:
     await fake.start()
     entry = await set_up(hass, fake)
     hass.data["docs_fake"] = fake
+    # The bus devices are read with the scheduled polling, off in the tests
+    devices = hass.data[DOMAIN][entry.entry_id][DATA_COORDINATOR].devices
+    devices.async_start()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await wait_until(lambda: len(devices.values) >= 6)
+    await hass.async_block_till_done()
     yield entry
     assert await hass.config_entries.async_unload(entry.entry_id)
     await fake.stop()
@@ -474,6 +486,7 @@ ATTRIBUTE_TABLES = {
     "_user_code": ("entities", "Details and attributes"),
     "_peripherals": ("entities", "Details and attributes"),
     "_slow_polling": ("entities", "Details and attributes"),
+    "_gsm_": ("entities", "The bus devices in detail"),
     "_events_": ("entities", "The panel events in detail"),
     # Last: the event entity of the faults has "_fault" in its ID too
     "_fault": ("entities", "The faults in detail"),

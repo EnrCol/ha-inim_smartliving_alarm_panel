@@ -126,6 +126,7 @@ PERIPHERAL_BITMAPS = {
     "expanders": (4, 6),
     "keypads": (10, 2),
     "sirens": (12, 2),
+    "gsm": (14, 1),  # the Nexus GSM module: device 0
 }
 EEPROM_PINS = 0x061F4
 PIN_LENGTH = 6

@@ -88,6 +88,10 @@ _ITEM_UNIQUE_IDS: dict[str, tuple[tuple[re.Pattern[str], bool], ...]] = {
     ),
     CONF_ZONES: (
         (re.compile(r"_zone(?:_triggered|_tamper|_enabled_switch)?_(\d+)"), False),
+        (
+            re.compile(r"_zone_(?:radio_signal|radio_battery|line_resistance)_(\d+)"),
+            False,
+        ),
     ),
     CONF_SCENARIOS: (
         (re.compile(r"_scenario_button_(\d+)"), True),

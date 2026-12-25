@@ -505,7 +505,7 @@ async def test_devices(
         {"number": 1, "label": "Evening timer", "areas": [4], "user_code": False}
     ]
     assert devices["phone_numbers"] == []
-    assert devices["modules"] == {"gsm": False, "power": False}
+    assert devices["modules"] == {"gsm": True, "power": False}
 
 
 @pytest.mark.real_http

@@ -1420,6 +1420,79 @@
         },
         "keypad_temperature_unnamed": {
           "name": "Temperatura tastiera {number}"
+        },
+        "gsm_module_state": {
+          "name": "Stato modulo GSM",
+          "state": {
+            "ok": "OK",
+            "low_signal": "Segnale basso",
+            "low_battery": "Batteria bassa",
+            "gprs_fault": "Guasto GPRS",
+            "sim_error": "Errore lettura SIM",
+            "no_coverage": "Campo GSM non presente",
+            "no_operator": "Operatore non presente",
+            "module_fault": "Guasto modulo GSM",
+            "roaming": "Roaming",
+            "several_faults": "Più guasti"
+          }
+        },
+        "gsm_operator": {
+          "name": "Operatore GSM"
+        },
+        "gsm_network": {
+          "name": "Rete GSM",
+          "state": {
+            "2g": "2G",
+            "3g": "3G",
+            "edge": "EDGE",
+            "hspa": "HSPA",
+            "4g": "4G"
+          }
+        },
+        "gsm_signal": {
+          "name": "Segnale GSM"
+        },
+        "gsm_voltage": {
+          "name": "Tensione modulo GSM"
+        },
+        "gsm_battery": {
+          "name": "Batteria modulo GSM"
+        },
+        "keypad_voltage": {
+          "name": "Tensione tastiera {number} ({label})"
+        },
+        "keypad_voltage_unnamed": {
+          "name": "Tensione tastiera {number}"
+        },
+        "reader_voltage": {
+          "name": "Tensione lettore {number} ({label})"
+        },
+        "reader_voltage_unnamed": {
+          "name": "Tensione lettore {number}"
+        },
+        "expander_voltage": {
+          "name": "Tensione espansione {number} ({label})"
+        },
+        "expander_voltage_unnamed": {
+          "name": "Tensione espansione {number}"
+        },
+        "zone_radio_signal": {
+          "name": "Zona {number} segnale radio ({label})"
+        },
+        "zone_radio_signal_unnamed": {
+          "name": "Zona {number} segnale radio"
+        },
+        "zone_radio_battery": {
+          "name": "Zona {number} batteria radio ({label})"
+        },
+        "zone_radio_battery_unnamed": {
+          "name": "Zona {number} batteria radio"
+        },
+        "zone_line_resistance": {
+          "name": "Zona {number} resistenza linea ({label})"
+        },
+        "zone_line_resistance_unnamed": {
+          "name": "Zona {number} resistenza linea"
         }
       },
       "switch": {

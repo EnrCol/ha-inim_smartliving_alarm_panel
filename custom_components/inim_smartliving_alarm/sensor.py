@@ -34,6 +34,7 @@ from .const import (
     SYSTEM_MAX_EVENT_LOG_SIZE,
 )
 from .coordinator import InimDataUpdateCoordinator
+from .device_sensors import async_setup_device_sensors
 from .entity import InimCoordinatorEntity, OncePerData, name_item, panel_device_info
 from .event_log import EventLog
 from .notifications import ENGLISH, async_texts
@@ -144,6 +145,9 @@ async def async_setup_entry(
             "No Inim Alarm 'sensor' entities added for %s",
             entry.title,
         )
+
+    # What the bus devices tell of themselves, as each one answers
+    async_setup_device_sensors(coordinator, entry, async_add_entities)
 
     # The room temperature of each keypad whose thermostat is selected; those
     # of a first selection made later are added then

@@ -367,7 +367,7 @@ test("the devices", () => {
   assert.deepEqual(cards.phone_numbers.items, []);
   assert.deepEqual(
     cards.modules.items.map((i) => i.detail),
-    ["Not enrolled", "Not enrolled"],
+    ["Enrolled", "Not enrolled"],
   );
   const italian = Object.fromEntries(deviceCards(demo(), it).map((c) => [c.key, c]));
   assert.equal(italian.keys.title, "Chiavi");

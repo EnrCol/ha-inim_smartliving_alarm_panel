@@ -14,6 +14,7 @@ La tua centrale compare in Home Assistant come un dispositivo, con il nome che h
 | [Il termostato di ogni tastiera](#thermostats) | un'entità clima, un sensore di temperatura | Impostare la temperatura, il riscaldamento o il raffrescamento, il programma; vedere la temperatura ambiente |
 | [Lo stato della centrale](#sensors) | sensori | Il registro eventi, lo scenario attivo, firmware e modello |
 | [I guasti della centrale](#faults) | sensori binari, un sensore | Vedere i guasti della centrale, la manomissione del suo contenitore e la sua tensione di alimentazione |
+| [Le periferiche](#bus-devices) | sensori | Vedere guasto, operatore e segnale del modulo GSM, segnale e batteria dei rilevatori radio, la tensione di tastiere, lettori ed espansioni |
 | [Sirene e chiamate](#sirens-and-calls) | due pulsanti | Fermare le sirene e fare il reset degli allarmi; cancellare la coda telefonica |
 | [Gli eventi della centrale](#panel-events) | sei entità evento | Allarmi, manomissioni, guasti, inserimenti, esclusioni e accessi, come la centrale li registra: attivatori per le automazioni |
 | [Diagnostica](#diagnostic-and-configuration-entities) | sensori, sensori binari, un selettore, un pulsante, un interruttore | Il codice utente, i dispositivi trovati, la modalità programmazione, i report di sistema, la rilettura della configurazione, la modalità aggiornamento lento |
@@ -289,6 +290,23 @@ Ogni guasto ha anche un suo sensore, acceso mentre la centrale lo riporta: *Guas
     *   **Installatore abilitato**: il codice installatore funziona solo mentre un utente lo consente (da una tastiera o dall'app Inim).
     *   Queste entità non vengono create per le centrali gestite con lo schema della SmartLiving 1050 (altri modelli, firmware 5.0x).
 
+## Periferiche { #bus-devices }
+
+Quello che i dispositivi sul bus della centrale riportano su sé stessi: il modulo GSM (Nexus), le tastiere, i lettori e le espansioni, i rilevatori radio e le linee delle zone filari. I loro sensori sono nella sezione *Diagnostica* della pagina del dispositivo e sono elencati in [Entità di diagnostica e di configurazione](#diagnostic-and-configuration-entities). Ognuno compare quando il suo dispositivo ha risposto, poco dopo l'avvio dell'integrazione.
+
+??? note "Le periferiche nel dettaglio"
+
+    | Attributo | Su | Valori |
+    |---|---|---|
+    | `faults` | Stato modulo GSM | i guasti che il modulo riporta: `low_signal`, `low_battery`, `gprs_fault`, `sim_error`, `no_coverage`, `no_operator`, `module_fault`, `roaming`; vuoto quando non ce ne sono |
+    | `raw_gsm_module_hex` | Stato modulo GSM | la pagina del modulo come è stata letta, per una segnalazione |
+    | `gprs`, `volte` | Rete GSM | se il modulo riporta GPRS e VoLTE come presenti |
+
+    *   **Stato modulo GSM e Guasto GSM**: *Guasto GSM* è quello che riporta la centrale; *Stato modulo GSM* è il motivo che dà il modulo stesso.
+    *   **Una periferica che non risponde** rende non disponibili solo i suoi sensori, dopo due letture fallite di fila. Viene riletta più tardi, a intervalli sempre più lunghi: fino a 5 minuti per il modulo GSM, fino a un'ora per le altre.
+    *   **Resistenza linea**: a riposo è vicina alle resistenze di fine linea della zona e cambia quando il rilevatore si apre. Una linea aperta mostra 100 kΩ. Viene letta solo mentre almeno uno di questi sensori è attivato.
+    *   Queste entità non vengono create per le centrali gestite con la struttura della SmartLiving 1050 (altri modelli, firmware 5.0x).
+
 ## Sirene e chiamate { #sirens-and-calls }
 
 Due pulsanti inviano i comandi della centrale per le sirene e le chiamate telefoniche, come fa l'app Inim. Sono nella sezione *Controlli* della pagina del dispositivo; aggiungili a una plancia o premili da un'automazione o da uno script con l'azione `button.press`.
@@ -336,6 +354,18 @@ Compaiono nelle sezioni *Diagnostica* e *Configurazione* della pagina del dispos
 | `binary_sensor.…_programming_mode` | Modalità programmazione | acceso mentre la centrale è in programmazione |
 | `binary_sensor.…_refuses_arming_with_zones_not_ready` | Rifiuta l'inserimento con zone non pronte | acceso quando l'installatore ha impostato la centrale per rifiutare l'inserimento con zone non pronte |
 | `sensor.…_supply_voltage` | Tensione di alimentazione | la tensione di alimentazione della centrale, in volt |
+| `sensor.…_gsm_module_state` | Stato modulo GSM | il guasto del modulo GSM, oppure *OK*; *Più guasti* quando ce n'è più di uno, elencati negli attributi |
+| `sensor.…_gsm_operator` | Operatore GSM | l'operatore a cui il modulo è registrato |
+| `sensor.…_gsm_network` | Rete GSM | 2G, 3G, EDGE, HSPA o 4G |
+| `sensor.…_gsm_signal` | Segnale GSM | il segnale del modulo, in percentuale, come lo mostra la tastiera |
+| `sensor.…_gsm_voltage` | Tensione modulo GSM | la tensione di alimentazione del modulo, in volt |
+| `sensor.…_gsm_battery` | Batteria modulo GSM | la carica della batteria del modulo, in percentuale; solo su un modulo che ne ha una |
+| `sensor.…_keypad_N_voltage` | Tensione tastiera N (*nome tastiera*) | la tensione che la tastiera misura sulla sua alimentazione, in volt |
+| `sensor.…_reader_N_voltage` | Tensione lettore N (*nome lettore*) | lo stesso per un lettore; non sui tipi che non la misurano |
+| `sensor.…_expander_N_voltage` | Tensione espansione N (*nome espansione*) | lo stesso per un'espansione |
+| `sensor.…_zone_N_radio_signal` | Zona N segnale radio (*nome zona*) | quanto bene l'espansione riceve il rilevatore di una zona radio, da 0 a 7 |
+| `sensor.…_zone_N_radio_battery` | Zona N batteria radio (*nome zona*) | la carica della batteria del rilevatore, in percentuale |
+| `sensor.…_zone_N_line_resistance` | Zona N resistenza linea (*nome zona*) | la resistenza misurata sulla linea di una zona filare, in kΩ; disattivata per impostazione predefinita |
 | `binary_sensor.…_installer_enabled` | Installatore abilitato | acceso mentre l'utente consente il codice installatore |
 | `binary_sensor.…_zone_fuse_fault` | Guasto fusibile zone | acceso mentre la centrale riporta questo guasto (vedi [Guasti e tensione di alimentazione](#faults)) |
 | `binary_sensor.…_ibus_fuse_fault` | Guasto fusibile IBUS | acceso mentre la centrale riporta questo guasto (vedi [Guasti e tensione di alimentazione](#faults)) |
