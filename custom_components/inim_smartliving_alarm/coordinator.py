@@ -50,6 +50,7 @@ from .const import (
     DEFAULT_EVENT_LOG_SIZE,
     REAUTH_BOARD,
 )
+from .device_reader import DeviceReader
 from .link_stats import FULL_READ, LinkStats
 from .panel_clock import ClockOffset, ClockVerdict, offset_text
 from .polling import (
@@ -212,6 +213,8 @@ class InimDataUpdateCoordinator(DataUpdateCoordinator[PanelData]):
                 hass, _LOGGER, cooldown=REFRESH_COOLDOWN, immediate=True
             ),
         )
+        # What the bus devices tell of themselves, read beside the status
+        self.devices = DeviceReader(hass, self)
         _LOGGER.info(
             "%s reads the panel every %s",
             self.name,
@@ -278,6 +281,7 @@ class InimDataUpdateCoordinator(DataUpdateCoordinator[PanelData]):
             return
         self._polling = True
         self._schedule_tick()
+        self.devices.async_start()
 
     async def async_stop_polling(self) -> None:
         """Stop the scheduled reads, and wait for a read in progress.
@@ -287,12 +291,18 @@ class InimDataUpdateCoordinator(DataUpdateCoordinator[PanelData]):
         """
         self._polling = False
         self._stopped = True
+        self.devices.async_stop()
         if self._unsub_tick is not None:
             self._unsub_tick()
             self._unsub_tick = None
         self._cancel_slow_polling_end()
         async with self._reading:
             pass
+
+    @property
+    def reading_lock(self) -> asyncio.Lock:
+        """Held during a read of the panel: another read waits for it."""
+        return self._reading
 
     @property
     def _stopping(self) -> bool:

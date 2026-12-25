@@ -71,6 +71,7 @@ The integration reads the panel's state in parts, each at its own interval, in s
 | **Panel state** | the *Programming mode*, fault, panel tamper, *Installer enabled* and *Supply voltage* sensors | 60 |
 | **Thermostats** | the thermostats and the keypad temperature sensors | 60 |
 
+*   The [bus devices](entities.md#bus-devices) are read beside these parts, at fixed intervals: the GSM module every 30 seconds, the others every 5 minutes; in slow polling mode, all of them every 5 minutes.
 *   After a command sent from Home Assistant (arming, a scenario, a bypass, an output), every part is read at once, whatever its interval.
 *   Shorter intervals show changes sooner and keep the board busier. At the defaults the integration sends about three requests a second, well within what the board answers.
 *   If the panel cannot answer as fast as an interval asks, the reads simply come later, and the log says so once.

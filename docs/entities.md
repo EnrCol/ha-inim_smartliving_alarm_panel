@@ -14,6 +14,7 @@ Your panel appears in Home Assistant as one device, named as you chose at setup.
 | [Each keypad thermostat](#thermostats) | a climate entity, a temperature sensor | Set the temperature, heat or cool, the program; see the room temperature |
 | [The panel's state](#sensors) | sensors | The event log, the active scenario, firmware and model |
 | [The panel's faults](#faults) | binary sensors, a sensor | See the panel's faults, the tamper of its own box and its supply voltage |
+| [The bus devices](#bus-devices) | sensors | See the GSM module's fault, operator and signal, the radio detectors' signal and battery, the voltage of keypads, readers and expanders |
 | [Sirens and calls](#sirens-and-calls) | two buttons | Stop the sirens and reset the alarms; clear the telephone call queue |
 | [The panel's events](#panel-events) | six event entities | Alarms, tamper, faults, arming, bypass and access, as the panel logs them: triggers for automations |
 | [Diagnostics](#diagnostic-and-configuration-entities) | sensors, binary sensors, a select, a button, a switch | The user code, the devices found, programming mode, system reports, re-reading the configuration, slow polling mode |
@@ -289,6 +290,23 @@ Each fault also has a sensor of its own, on while the panel reports it: *Zone fu
     *   **Installer enabled**: the installer code works only while a user allows it (from a keypad or the Inim app).
     *   These entities are not created for panels handled with the SmartLiving 1050's layout (other models, firmware 5.0x).
 
+## Bus devices { #bus-devices }
+
+What the devices on the panel's bus tell about themselves: the GSM module (Nexus), the keypads, readers and expanders, the radio detectors and the lines of the wired zones. Their sensors are in the *Diagnostic* section of the device page and are listed under [Diagnostic and configuration entities](#diagnostic-and-configuration-entities). Each one appears once its device has answered, shortly after the integration starts.
+
+??? note "The bus devices in detail"
+
+    | Attribute | On | Values |
+    |---|---|---|
+    | `faults` | GSM module state | the faults the module reports: `low_signal`, `low_battery`, `gprs_fault`, `sim_error`, `no_coverage`, `no_operator`, `module_fault`, `roaming`; empty when there are none |
+    | `raw_gsm_module_hex` | GSM module state | the module's page as read, for a bug report |
+    | `gprs`, `volte` | GSM network | whether the module reports GPRS and VoLTE as present |
+
+    *   **GSM module state and GSM fault**: *GSM fault* is what the panel reports; *GSM module state* is the reason the module itself gives.
+    *   **A device that does not answer** only makes its own sensors unavailable, after two failed reads in a row. It is read again later, at longer and longer intervals: up to 5 minutes for the GSM module, up to an hour for the others.
+    *   **Line resistance**: at rest it is close to the zone's end-of-line resistors and changes when the detector opens. An open line shows 100 kΩ. It is read only while at least one of these sensors is enabled.
+    *   These entities are not created for panels handled with the SmartLiving 1050's layout (other models, firmware 5.0x).
+
 ## Sirens and calls { #sirens-and-calls }
 
 Two buttons send the panel's commands for sirens and telephone calls, as the Inim app does. They are in the *Controls* section of the device page; add them to a dashboard or press them from an automation or script with the `button.press` action.
@@ -336,6 +354,18 @@ These are shown in the *Diagnostic* and *Configuration* sections of the device p
 | `binary_sensor.…_programming_mode` | Programming mode | on while the panel is in programming mode |
 | `binary_sensor.…_refuses_arming_with_zones_not_ready` | Refuses arming with zones not ready | on when the installer set the panel to refuse arming with zones not ready |
 | `sensor.…_supply_voltage` | Supply voltage | the panel's supply voltage, in volts |
+| `sensor.…_gsm_module_state` | GSM module state | the GSM module's fault, or *OK*; *Several faults* when there are more, listed in the attributes |
+| `sensor.…_gsm_operator` | GSM operator | the operator the module is registered with |
+| `sensor.…_gsm_network` | GSM network | 2G, 3G, EDGE, HSPA or 4G |
+| `sensor.…_gsm_signal` | GSM signal | the module's signal, in percent, as the keypad shows it |
+| `sensor.…_gsm_voltage` | GSM module voltage | the module's supply voltage, in volts |
+| `sensor.…_gsm_battery` | GSM module battery | the charge of the module's own battery, in percent; only on a module that has one |
+| `sensor.…_keypad_N_voltage` | Keypad N voltage (*keypad name*) | the voltage the keypad measures on its supply, in volts |
+| `sensor.…_reader_N_voltage` | Reader N voltage (*reader name*) | the same for a reader; not on the types that do not measure it |
+| `sensor.…_expander_N_voltage` | Expander N voltage (*expander name*) | the same for an expander |
+| `sensor.…_zone_N_radio_signal` | Zone N radio signal (*zone name*) | how well the expander hears a radio zone's detector, 0 to 7 |
+| `sensor.…_zone_N_radio_battery` | Zone N radio battery (*zone name*) | the charge of the detector's battery, in percent |
+| `sensor.…_zone_N_line_resistance` | Zone N line resistance (*zone name*) | the resistance measured on a wired zone's line, in kΩ; disabled by default |
 | `binary_sensor.…_installer_enabled` | Installer enabled | on while the user allows the installer code |
 | `binary_sensor.…_zone_fuse_fault` | Zone fuse fault | on while the panel reports this fault (see [Faults and supply voltage](#faults)) |
 | `binary_sensor.…_ibus_fuse_fault` | IBUS fuse fault | on while the panel reports this fault (see [Faults and supply voltage](#faults)) |

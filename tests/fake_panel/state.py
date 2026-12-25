@@ -169,6 +169,10 @@ class PanelState:
     thermostat_blocks: dict[int, bytes] = field(default_factory=dict)
     # Keypads whose thermostat is calling now ("Thermostat ON")
     thermostats_on: set[int] = field(default_factory=set)
+    # The pages of the bus devices, by (class, 0-based device, address). With
+    # none, every page reads as zeros; with some, a request for another one
+    # closes the connection, as a device that does not have the page does
+    device_pages: dict[tuple[int, int, int], bytes] = field(default_factory=dict)
     command_result: int = c.RESULT_OK
     # Arming an area (directly or by scenario) with a zone not at rest is
     # accepted, as a real 1050 does; True refuses it with the "open zones"
@@ -627,6 +631,27 @@ class PanelState:
             return tenths.to_bytes(2, "little", signed=True)
         raw = self.keypad_temperature_raw.get(keypad, c.NO_SENSOR_TEMPERATURE)
         return raw.to_bytes(2, "little")
+
+    def device_page(self, device_class: int, device: int, address: int) -> bytes | None:
+        """A page of a bus device; None for one it does not have."""
+        return self.device_pages.get((device_class, device, address))
+
+    def set_device(
+        self, device_class: int, device: int, device_type: int, raw_voltage: int
+    ) -> None:
+        """A keypad (class 2), reader (1) or expander (3) with this type and
+        voltage reading."""
+        self.device_pages[device_class, device, 0x2000] = (
+            raw_voltage.to_bytes(2, "little") + b"4.00" + bytes((device_type,))
+        )
+
+    def set_radio(self, expander: int, detectors: dict[int, tuple[int, int]]) -> None:
+        """A radio expander's detectors: terminal (0-4) -> signal, battery."""
+        batteries = bytes(detectors.get(t, (0, 0xFF))[1] for t in range(5))
+        self.device_pages[3, expander, 0x0443] = batteries
+        for terminal in range(5):
+            signal = 0x20 | detectors[terminal][0] if terminal in detectors else 0
+            self.device_pages[3, expander, 0x040D + terminal] = bytes((signal,))
 
     # ---------------------------------------------------------------- commands
 
@@ -1307,7 +1332,21 @@ def panel_demo(language: str = "en") -> PanelState:
         "readers": [0],
         "expanders": [0],
         "sirens": [0],
+        "gsm": [0],
     }
+    # A GSM module with a battery, and a radio expander with two detectors
+    state.device_pages[7, 0, 0x2000] = (
+        (878).to_bytes(2, "little")
+        + b"1.21TIM       "
+        + bytes((160, 0xFF, 0, 0xAF, 90 << 1 | 1, 7))
+    )
+    state.set_device(3, 0, 3, 850)
+    state.set_radio(0, {0: (6, 90), 1: (4, 75)})
+    state.set_device(2, 0, 2, 740)
+    state.set_device(2, 1, 2, 735)
+    state.set_device(1, 0, 2, 730)
+    state.device_pages[2, 0, 0x04C4] = bytes(4)
+    state.device_pages[2, 1, 0x04C4] = bytes(4)
     # The hall keypad's thermostat heats to 21.0 in manual; the garage
     # keypad's is off
     state.keypad_temperatures = {0: 20.4, 1: 12.8}

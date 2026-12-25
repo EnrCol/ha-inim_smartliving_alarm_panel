@@ -57,6 +57,23 @@ from .protocol.config import (
     label_address,
     refuses_arming_when_not_ready,
 )
+from .protocol.devices import (
+    DETAIL_LENGTH,
+    EXPANDER_TERMINALS,
+    GSM_PAGE_LENGTH,
+    DeviceDetail,
+    GsmModule,
+    RadioDetector,
+    decode_detail,
+    decode_gsm,
+    decode_lines,
+    decode_radio,
+    detail_request,
+    gsm_request,
+    lines_request,
+    radio_battery_request,
+    radio_signal_request,
+)
 from .protocol.errors import ProtocolError, UnsupportedPanelError, UnsupportedReason
 from .protocol.events import (
     EVENT_RECORD_LENGTH,
@@ -1196,6 +1213,84 @@ class SmartLivingPanel:
         if any(data[setting] != value for setting, value in writes):
             raise ThermostatNotSetError(keypad)
         return decode_head(data)
+
+    # ------------------------------------------------------------ bus devices
+
+    async def _read_device(
+        self, session: Session, request: Callable[[PanelModel], tuple[bytes, int]]
+    ) -> bytes:
+        """Read a page of a bus device; refused on a panel without a profile
+        of its own."""
+        model = await self._identify(session)
+        if not self.reads_panel_state:
+            raise UnsupportedPanelError(
+                "the bus devices need the panel's own model profile",
+                UnsupportedReason.FIRMWARE,
+            )
+        return await session.read(*request(model))
+
+    async def read_gsm_module(self) -> GsmModule:
+        """Read the Nexus GSM module's page."""
+        dialect = self.transport.dialect
+        async with self.transport.session() as session:
+            data = await self._read_device(
+                session, lambda _model: (gsm_request(dialect), GSM_PAGE_LENGTH)
+            )
+        return decode_gsm(data)
+
+    async def read_device_detail(self, device_class: int, device: int) -> DeviceDetail:
+        """Read what a keypad, reader or expander (0-based) tells of itself."""
+        dialect = self.transport.dialect
+        async with self.transport.session() as session:
+            data = await self._read_device(
+                session,
+                lambda model: (
+                    detail_request(device_class, device, model, dialect),
+                    DETAIL_LENGTH,
+                ),
+            )
+        return decode_detail(device_class, data)
+
+    async def read_radio_detectors(
+        self, expander: int
+    ) -> tuple[RadioDetector | None, ...]:
+        """Read the detectors of a radio expander (0-based), by terminal.
+
+        Only for the radio types (DeviceDetail.radio): another expander does
+        not answer.
+        """
+        dialect = self.transport.dialect
+        async with self.transport.session() as session:
+            batteries = await self._read_device(
+                session,
+                lambda model: (
+                    radio_battery_request(expander, model, dialect),
+                    EXPANDER_TERMINALS,
+                ),
+            )
+            signals = [
+                await session.read(
+                    radio_signal_request(expander, terminal, self.model, dialect), 1
+                )
+                for terminal in range(EXPANDER_TERMINALS)
+            ]
+        return tuple(
+            decode_radio(signal[0], battery)
+            for signal, battery in zip(signals, batteries, strict=True)
+        )
+
+    async def read_lines(
+        self, device_class: int | None, device: int
+    ) -> tuple[float, ...]:
+        """Read the lines' values, in kiloohm: of the panel's terminals
+        (class None), an expander's or a keypad's (0-based)."""
+        dialect = self.transport.dialect
+        async with self.transport.session() as session:
+            data = await self._read_device(
+                session,
+                lambda model: lines_request(device_class, device, model, dialect),
+            )
+        return decode_lines(data)
 
     async def read_ram(self, address: int, length: int) -> bytes:
         """Read RAM (in parts if needed)."""

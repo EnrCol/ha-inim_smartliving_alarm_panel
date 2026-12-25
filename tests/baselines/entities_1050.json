@@ -1750,6 +1750,90 @@
     "state": "Master"
   },
   {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_1",
+    "original_name": "Zone 1 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_10",
+    "original_name": "Zone 10 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_2",
+    "original_name": "Zone 2 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_3",
+    "original_name": "Zone 3 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_36",
+    "original_name": "Zone 36 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_37",
+    "original_name": "Zone 37 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_4",
+    "original_name": "Zone 4 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_5",
+    "original_name": "Zone 5 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_6",
+    "original_name": "Zone 6 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_7",
+    "original_name": "Zone 7 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_8",
+    "original_name": "Zone 8 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
+    "platform": "sensor",
+    "unique_id": "_zone_line_resistance_9",
+    "original_name": "Zone 9 line resistance",
+    "device_class": null,
+    "state": null
+  },
+  {
     "platform": "switch",
     "unique_id": "_area_switch_1",
     "original_name": "Area 1",

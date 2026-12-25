@@ -71,6 +71,7 @@ L'integrazione legge lo stato della centrale a parti, ciascuna con il proprio in
 | **Stato della centrale** | i sensori *Modalità programmazione*, dei guasti, della manomissione della centrale, *Installatore abilitato* e *Tensione di alimentazione* | 60 |
 | **Termostati** | i termostati e i sensori di temperatura delle tastiere | 60 |
 
+*   Le [periferiche](entities.md#bus-devices) vengono lette accanto a queste parti, a intervalli fissi: il modulo GSM ogni 30 secondi, le altre ogni 5 minuti; nella modalità aggiornamento lento, tutte ogni 5 minuti.
 *   Dopo un comando inviato da Home Assistant (un inserimento, uno scenario, un'esclusione, un'uscita), ogni parte viene letta subito, qualunque sia il suo intervallo.
 *   Intervalli più brevi mostrano prima i cambiamenti e tengono la scheda più occupata. Con i valori predefiniti l'integrazione invia circa tre richieste al secondo.
 *   Se la centrale non riesce a rispondere alla velocità che un intervallo chiede, le letture arrivano semplicemente più tardi, e il log lo segnala una volta.

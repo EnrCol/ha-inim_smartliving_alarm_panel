@@ -403,6 +403,11 @@ class FakePanel:
             and request.address == c.KEYPAD_TEMPERATURE
         ):
             return state.keypad_temperature(request.instance)
+        if request.space == SPACE_PERIPHERAL and state.device_pages:
+            page = state.device_page(request.device, request.instance, request.address)
+            if page is None:
+                raise ConnectionResetError
+            return page[: request.length]
         return bytes(request.length)
 
     def _handle_write(self, request: Request) -> bytes:

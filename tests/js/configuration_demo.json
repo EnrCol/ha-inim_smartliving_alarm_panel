@@ -1011,7 +1011,7 @@
     ],
     "phone_numbers": [],
     "modules": {
-     "gsm": false,
+     "gsm": true,
      "power": false
     }
    },
