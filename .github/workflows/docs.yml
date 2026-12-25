@@ -37,7 +37,7 @@ jobs:
   publish:
     name: Publish
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.repository == 'matteoraf/ha-inim_smartliving_alarm_panel' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write # mike commits this branch's version to gh-pages

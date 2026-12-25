@@ -1,6 +1,9 @@
 Home Assistant Integration for Inim SmartLiving Alarm Systems
 =============================================================
 
+> [!NOTE]
+> **This is EnrCol's fork, for testing.** It is [matteoraf's integration](https://github.com/matteoraf/ha-inim_smartliving_alarm_panel) 0.6.0b1 with one addition: sensors for the GSM module (fault and its cause, operator, network, signal, voltage), the radio detectors (signal, battery), the voltages of keypads, readers and expanders, and the line resistance of the zones. Version 0.6.0b101 stands for 0.6.0b1 plus this addition. Unless you need these sensors, use the original. Problems with them go to [this fork's issues](https://github.com/EnrCol/ha-inim_smartliving_alarm_panel/issues).
+
 > [!WARNING]
 > This is an experimental component. I am not affiliated with Inim Electronics and this is not an official component from Inim. Use at your own risk.
 > 
@@ -46,7 +49,7 @@ Installation
 
 The integration is installed as a custom repository; it needs Home Assistant 2026.1 or later.
 
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=matteoraf&repository=ha-inim_smartliving_alarm_panel&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=EnrCol&repository=ha-inim_smartliving_alarm_panel&category=integration)
 
 The button opens this repository in your Home Assistant: in the Marketplace on 2026.11 or later, in HACS on earlier versions (HACS must be installed). Download **Inim SmartLiving Alarm** there and restart Home Assistant. Or add it yourself:
 
@@ -54,7 +57,7 @@ The button opens this repository in your Home Assistant: in the Marketplace on 2
 
 1.  Go to **Settings** -> **Marketplace**.
     
-2.  Add `https://github.com/matteoraf/ha-inim_smartliving_alarm_panel` as a custom repository of type **Integration**. Adding custom repositories needs the Marketplace's GitHub connection.
+2.  Add `https://github.com/EnrCol/ha-inim_smartliving_alarm_panel` as a custom repository of type **Integration**. Adding custom repositories needs the Marketplace's GitHub connection.
     
 3.  Open **Inim SmartLiving Alarm** in the Marketplace, install it and restart Home Assistant.
     
