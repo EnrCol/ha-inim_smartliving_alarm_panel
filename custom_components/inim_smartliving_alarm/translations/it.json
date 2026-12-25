@@ -1,87 +1,1677 @@
 {
-  "config": {
-    "step": {
-      "user": {
-        "title": "Configurazione Inim SmartLiving",
-        "description": "Inserisci i dettagli di connessione al modulo SmartLAN/SI.",
-        "data": {
-          "host": "Host",
-          "port": "Porta",
-          "pin": "Codice PIN",
-          "panel_name": "Nome Centrale"
+    "config": {
+      "step": {
+        "user": {
+          "title": "Configurazione Inim SmartLiving",
+          "description": "Cerca le schede SmartLAN nella rete, oppure scegli come è collegata la centrale per inserirne i dati. La ricerca trova solo le schede nella stessa sottorete di Home Assistant.",
+          "menu_options": {
+            "discover": "Cerca nella rete",
+            "smartlan_si": "Scheda SmartLAN/SI",
+            "smartlan_g": "Scheda SmartLAN/G"
+          }
+        },
+        "discover": {
+          "title": "Schede trovate",
+          "description": "Schede trovate nella sottorete di Home Assistant e non ancora configurate: {count}. Scegline una; il suo indirizzo viene inserito nella pagina successiva.",
+          "data": {
+            "found_board": "Scheda"
+          },
+          "data_description": {
+            "found_board": "Le schede che hanno risposto nella sottorete di Home Assistant, con il loro indirizzo e tipo."
+          }
+        },
+        "discover_none": {
+          "title": "Nessuna nuova scheda trovata",
+          "description": "Nessuna scheda SmartLAN non ancora configurata ha risposto. La ricerca raggiunge solo le schede nella stessa sottorete di Home Assistant: inserisci a mano una scheda in un'altra sottorete o VLAN. La ricerca richiede anche che le porte UDP 5001 e 7001 siano libere sull'host di Home Assistant.",
+          "menu_options": {
+            "discover": "Cerca di nuovo",
+            "smartlan_si": "Scheda SmartLAN/SI",
+            "smartlan_g": "Scheda SmartLAN/G"
+          }
+        },
+        "smartlan_si": {
+          "title": "Connessione SmartLAN/SI",
+          "description": "Inserisci i dati di connessione della scheda SmartLAN/SI e un codice utente della centrale.",
+          "data": {
+            "host": "Host",
+            "port": "Porta",
+            "pin": "Codice PIN",
+            "panel_name": "Nome centrale"
+          },
+          "data_description": {
+            "host": "L'indirizzo IP della scheda, per esempio 192.168.1.100.",
+            "port": "5004, se non è stata cambiata nelle impostazioni della scheda.",
+            "pin": "Un codice utente della centrale (da 1 a 6 cifre). I comandi vengono inviati con questo codice, che deve quindi avere le aree da comandare.",
+            "panel_name": "Il nome della centrale in Home Assistant, per esempio Casa; gli ID delle entità iniziano con questo nome."
+          }
+        },
+        "smartlan_g": {
+          "title": "Connessione SmartLAN/G",
+          "description": "Inserisci i dati di connessione della scheda SmartLAN/G e un codice utente della centrale.",
+          "data": {
+            "host": "Host",
+            "port": "Porta",
+            "username": "Nome utente della scheda",
+            "password": "Password della scheda",
+            "pin": "Codice PIN",
+            "panel_name": "Nome centrale"
+          },
+          "data_description": {
+            "host": "L'indirizzo IP della scheda, per esempio 192.168.1.100.",
+            "port": "La porta impostata nella scheda (il software dell'installatore propone 5004).",
+            "username": "Il nome utente della pagina web della scheda; insieme alla password cifra la connessione.",
+            "password": "La password della pagina web della scheda.",
+            "pin": "Un codice utente della centrale (da 1 a 6 cifre). I comandi vengono inviati con questo codice, che deve quindi avere le aree da comandare.",
+            "panel_name": "Il nome della centrale in Home Assistant, per esempio Casa; gli ID delle entità iniziano con questo nome."
+          }
+        },
+        "items": {
+          "title": "Aree, zone, scenari, uscite e termostati",
+          "description": "Scegli cosa importare da {panel_name}. Ogni voce selezionata ha le sue entità. Proposte: le zone che appartengono a una delle aree del tuo codice utente, quelle aree e gli scenari che ne cambiano una; le uscite che l'installatore ha indicato come domotiche; le tastiere che rilevano la temperatura ambiente, per il loro termostato. Potrai cambiarle in seguito nelle opzioni dell'integrazione.\n\nIl tuo codice utente può comandare le aree {user_areas}. Le aree e le zone fuori dal codice hanno i loro sensori, ma i loro interruttori rifiutano il comando; gli scenari che non cambiano nessuna delle sue aree non hanno il pulsante.\n\n**Trovati sulla centrale**\n- Tastiere: {keypads}\n- Lettori: {readers}\n- Espansioni: {expanders}\n- Sirene: {sirens}",
+          "sections": {
+            "areas": {
+              "name": "Aree",
+              "description": "Le aree della centrale.",
+              "data": {
+                "areas": "Aree da importare"
+              },
+              "data_description": {
+                "areas": "Ogni area selezionata ha il suo interruttore, il selettore della modalità di inserimento e i sensori."
+              }
+            },
+            "zones": {
+              "name": "Zone",
+              "description": "Le zone della centrale: sono elencati solo i terminali programmati come zone.",
+              "data": {
+                "zones": "Zone da importare"
+              },
+              "data_description": {
+                "zones": "Ogni zona selezionata ha i suoi sensori e il suo interruttore per inclusione/esclusione."
+              }
+            },
+            "scenarios": {
+              "name": "Scenari",
+              "description": "Gli scenari della centrale.",
+              "data": {
+                "scenarios": "Scenari da importare"
+              },
+              "data_description": {
+                "scenarios": "Ogni scenario selezionato ha il suo pulsante e il suo sensore 'Attivo'; le modalità di attivazione del pannello di allarme di Home Assistant possono usare solo questi."
+              }
+            },
+            "outputs": {
+              "name": "Uscite",
+              "description": "Le uscite che il tuo codice utente può comandare: le uscite su terminale e le uscite fisse O1-O3. Sono selezionate per te solo le uscite che l'installatore ha indicato come uscite domotiche: un'uscita può comandare una sirena, una serratura o un cancello, quindi seleziona solo quelle che vuoi comandare da Home Assistant. Un'uscita su una delle prime tre posizioni dei terminali della centrale non si può comandare a distanza e non è elencata.",
+              "data": {
+                "outputs": "Uscite da importare"
+              },
+              "data_description": {
+                "outputs": "Ogni uscita selezionata ha un interruttore, o una luce per un dimmer, che agisce sul dispositivo reale."
+              }
+            },
+            "thermostats": {
+              "name": "Termostati",
+              "description": "Le tastiere abilitate, per il termostato di ciascuna. Sono già selezionate le tastiere che rilevano la temperatura ambiente. Il termostato di una tastiera ha le sue entità anche se non è in uso: togli la selezione a quelli che non vuoi.",
+              "data": {
+                "thermostats": "Termostati da importare"
+              },
+              "data_description": {
+                "thermostats": "Ogni termostato selezionato ha un'entità clima e un sensore di temperatura."
+              }
+            }
+          }
+        },
+        "initial_options": {
+          "title": "Opzioni iniziali",
+          "description": "Imposta le opzioni iniziali. Potranno essere modificate in seguito dalla pagina di configurazione dell'integrazione.",
+          "data": {
+            "event_log_size": "Numero di eventi da conservare nel registro",
+            "scenario_arm_home": "Scenario inserimento in casa",
+            "scenario_arm_away": "Scenario inserimento fuori casa",
+            "scenario_arm_night": "Scenario inserimento notte",
+            "scenario_arm_vacation": "Scenario inserimento in vacanza",
+            "scenario_disarm": "Scenario disinserimento"
+          },
+          "data_description": {
+            "event_log_size": "Quanti eventi recenti della centrale conserva il sensore Registro eventi, da 1 a 100.",
+            "scenario_arm_home": "Lo scenario che esegue 'Attiva in casa' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_away": "Lo scenario che esegue 'Attiva fuori casa' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_night": "Lo scenario che esegue 'Attiva notte' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_vacation": "Lo scenario che esegue 'Attiva in vacanza' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_disarm": "Lo scenario che esegue 'Disattiva': scegline uno che disinserisce tutte le aree, altrimenti la centrale disinserita non risulta disinserita."
+          }
+        },
+        "reconfigure": {
+          "title": "Riconfigura Inim SmartLiving",
+          "description": "Aggiorna i dati di connessione di {panel_name}. La centrale viene contattata con i nuovi dati e la sua configurazione (nomi, zone, scenari) viene riletta. Entità e opzioni vengono mantenute.",
+          "data": {
+            "host": "Host",
+            "port": "Porta",
+            "username": "Nome utente della scheda",
+            "password": "Password della scheda",
+            "pin": "Codice PIN"
+          },
+          "data_description": {
+            "host": "L'indirizzo IP della scheda; un indirizzo usato da un'altra centrale viene rifiutato.",
+            "port": "La porta TCP della scheda: 5004, se non è stata cambiata dall'installatore.",
+            "username": "Il nome utente della pagina web della scheda.",
+            "password": "Lascia vuoto per mantenere la password attuale.",
+            "pin": "Lascia vuoto per mantenere il PIN attuale."
+          }
+        },
+        "reauth_pin": {
+          "title": "Inserisci il PIN attuale",
+          "description": "La centrale {panel_name} non accetta più il PIN salvato in Home Assistant: il suo codice utente potrebbe essere stato cambiato o cancellato sulla centrale. Inserisci il PIN di un codice utente della centrale. Fino ad allora le entità continuano ad aggiornarsi, ma i comandi vengono rifiutati.",
+          "data": {
+            "pin": "Codice PIN"
+          },
+          "data_description": {
+            "pin": "Il PIN di un codice utente della centrale, da 1 a 6 cifre."
+          }
+        },
+        "reauth_board": {
+          "title": "Inserisci nome utente e password della scheda",
+          "description": "La scheda SmartLAN/G di {panel_name} non accetta più il nome utente e la password salvati in Home Assistant, quindi la centrale non può essere letta. Inserisci quelli attuali.",
+          "data": {
+            "username": "Nome utente della scheda",
+            "password": "Password della scheda",
+            "pin": "Codice PIN"
+          },
+          "data_description": {
+            "username": "Il nome utente attuale della pagina web della scheda.",
+            "password": "La password attuale della pagina web della scheda.",
+            "pin": "Lascia vuoto per mantenere il PIN attuale."
+          }
         }
       },
-      "initial_options": {
-        "title": "Opzioni Iniziali",
-        "description": "Imposta le opzioni iniziali. Potranno essere modificate in seguito dalla pagina di configurazione dell'integrazione.",
-        "data": {
-          "polling_interval": "Intervallo veloce: porte/finestre, aree, scenario (secondi)",
-          "slow_polling_interval": "Intervallo lento: esclusioni, memoria allarme zone, eventi (secondi)",
-          "limit_areas": "Numero di Aree da importare",
-          "limit_zones": "Numero di Zone da importare",
-          "limit_scenarios": "Numero di Scenari da importare",
-          "event_log_size": "Numero di eventi da memorizzare",
-          "reader_names": "Nomi dei Lettori (separati da virgola)",
-          "scenario_arm_home": "Scenario Inserimento Parziale (Casa)",
-          "scenario_arm_away": "Scenario Inserimento Totale (Fuori)",
-          "scenario_arm_night": "Scenario Inserimento Notte",
-          "scenario_arm_vacation": "Scenario Inserimento Vacanza",
-          "scenario_arm_custom_bypass": "Scenario Inserimento Personalizzato",
-          "scenario_disarm": "Scenario Disinserimento"
+      "error": {
+        "cannot_connect": "Connessione fallita. Controlla l'Host e la Porta (e, per SmartLAN/G, nome utente e password) e assicurati che la centrale sia raggiungibile e che nessun altro client sia collegato.",
+        "auth_failed": "La scheda SmartLAN/G non ha accettato nome utente e password durante la lettura della configurazione della centrale. Controllali.",
+        "invalid_panel_response": "Ricevuta una risposta non valida dalla centrale. Controlla la connessione e la configurazione.",
+        "validation_error_detail": "Si è verificato un errore di validazione durante il recupero dei dati iniziali dalla centrale.",
+        "unknown": "Si è verificato un errore sconosciuto. Controlla i log per maggiori dettagli.",
+        "invalid_auth": "La scheda SmartLAN/G non ha accettato la connessione. Controlla nome utente e password.",
+        "invalid_board_reply": "La scheda SmartLAN/G ha risposto, ma la risposta non è nel formato previsto. Se nome utente e password sono corretti, questa versione della scheda potrebbe non essere ancora supportata: segnalalo su GitHub allegando un log di debug.",
+        "invalid_pin": "Il PIN non corrisponde a nessun codice utente della centrale.",
+        "invalid_pin_format": "Il PIN deve avere da 1 a 6 cifre.",
+        "unsupported_firmware": "Il firmware della centrale non è supportato: serve il firmware 5.1 o successivo.",
+        "unsupported_model": "Questo modello SmartLiving non è ancora supportato. Segnalalo su GitHub indicando modello e firmware mostrati dalla centrale.",
+        "panel_programming": "La centrale è in programmazione, quindi ora non è possibile leggerne la configurazione. Riprova al termine della programmazione."
+      },
+      "abort": {
+        "already_configured": "Questa centrale di allarme è già configurata.",
+        "reconfigure_successful": "I dati di connessione sono stati aggiornati e l'integrazione è stata ricaricata.",
+        "reauth_successful": "I nuovi dati sono stati accettati e l'integrazione è stata ricaricata."
+      }
+    },
+    "options": {
+      "step": {
+        "init": {
+          "title": "Opzioni Inim SmartLiving",
+          "description": "Scegli cosa modificare.",
+          "menu_options": {
+            "items": "Aree, zone, scenari, uscite e termostati",
+            "area_switches": "Modalità di inserimento per area",
+            "general": "Impostazioni generali",
+            "polling": "Aggiornamento",
+            "restricted": "Utenti con restrizioni"
+          }
+        },
+        "items": {
+          "title": "Aree, zone, scenari, uscite e termostati",
+          "description": "Scegli cosa importare. Le entità delle voci deselezionate vengono rimosse; selezionandole di nuovo tornano. Le zone collegate in seguito e i nuovi scenari non vengono selezionati da soli: selezionali qui dopo aver riletto la configurazione della centrale.\n\nIl tuo codice utente può comandare le aree {user_areas}. Le aree e le zone fuori dal codice hanno i loro sensori, ma i loro interruttori rifiutano il comando; gli scenari che non cambiano nessuna delle sue aree non hanno il pulsante.\n\n**Trovati sulla centrale**\n- Tastiere: {keypads}\n- Lettori: {readers}\n- Espansioni: {expanders}\n- Sirene: {sirens}",
+          "sections": {
+            "areas": {
+              "name": "Aree",
+              "description": "Le aree della centrale.",
+              "data": {
+                "areas": "Aree da importare"
+              },
+              "data_description": {
+                "areas": "Ogni area selezionata ha il suo interruttore, il selettore della modalità di inserimento e i sensori."
+              }
+            },
+            "zones": {
+              "name": "Zone",
+              "description": "Le zone della centrale: sono elencati solo i terminali programmati come zone.",
+              "data": {
+                "zones": "Zone da importare"
+              },
+              "data_description": {
+                "zones": "Ogni zona selezionata ha i suoi sensori e il suo interruttore per inclusione/esclusione."
+              }
+            },
+            "scenarios": {
+              "name": "Scenari",
+              "description": "Gli scenari della centrale.",
+              "data": {
+                "scenarios": "Scenari da importare"
+              },
+              "data_description": {
+                "scenarios": "Ogni scenario selezionato ha il suo pulsante e il suo sensore 'Attivo'; le modalità di attivazione del pannello di allarme di Home Assistant possono usare solo questi."
+              }
+            },
+            "outputs": {
+              "name": "Uscite",
+              "description": "Le uscite che il tuo codice utente può comandare: le uscite su terminale e le uscite fisse O1-O3. Sono selezionate per te solo le uscite che l'installatore ha indicato come uscite domotiche: un'uscita può comandare una sirena, una serratura o un cancello, quindi seleziona solo quelle che vuoi comandare da Home Assistant. Un'uscita su una delle prime tre posizioni dei terminali della centrale non si può comandare a distanza e non è elencata.",
+              "data": {
+                "outputs": "Uscite da importare"
+              },
+              "data_description": {
+                "outputs": "Ogni uscita selezionata ha un interruttore, o una luce per un dimmer, che agisce sul dispositivo reale."
+              }
+            },
+            "thermostats": {
+              "name": "Termostati",
+              "description": "Le tastiere abilitate, per il termostato di ciascuna. Sono già selezionate le tastiere che rilevano la temperatura ambiente. Il termostato di una tastiera ha le sue entità anche se non è in uso: togli la selezione a quelli che non vuoi.",
+              "data": {
+                "thermostats": "Termostati da importare"
+              },
+              "data_description": {
+                "thermostats": "Ogni termostato selezionato ha un'entità clima e un sensore di temperatura."
+              }
+            }
+          }
+        },
+        "area_switches": {
+          "title": "Modalità di inserimento per area",
+          "description": "La modalità in cui l'interruttore di ogni area inserisce quando viene acceso. *Usa la predefinita* segue **Modalità di inserimento predefinita delle aree** nelle impostazioni generali. Il selettore della modalità di inserimento di ogni area e l'azione `arm_area` non cambiano."
+        },
+        "general": {
+          "title": "Impostazioni generali",
+          "description": "Le impostazioni dell'integrazione per questa centrale.\n\nI comandi vengono inviati con il codice utente **{user_code}**, che controlla queste aree: {user_areas}.",
+          "data": {
+            "pin": "Nuovo codice PIN",
+            "event_log_size": "Numero di eventi da conservare nel registro",
+            "scenario_arm_home": "Scenario inserimento in casa",
+            "scenario_arm_away": "Scenario inserimento fuori casa",
+            "scenario_arm_night": "Scenario inserimento notte",
+            "scenario_arm_vacation": "Scenario inserimento in vacanza",
+            "scenario_disarm": "Scenario disinserimento",
+            "area_switches_default_arm_mode": "Modalità di inserimento predefinita delle aree",
+            "zones_not_ready": "Quando le zone non sono pronte"
+          },
+          "data_description": {
+            "pin": "Lascia vuoto per mantenere il PIN attuale.",
+            "event_log_size": "Quanti eventi recenti della centrale conserva il sensore Registro eventi, da 1 a 100.",
+            "scenario_arm_home": "Lo scenario che esegue 'Attiva in casa' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_away": "Lo scenario che esegue 'Attiva fuori casa' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_night": "Lo scenario che esegue 'Attiva notte' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_arm_vacation": "Lo scenario che esegue 'Attiva in vacanza' sul pannello di allarme; con Nessuno, la modalità non viene offerta.",
+            "scenario_disarm": "Lo scenario che esegue 'Disattiva': scegline uno che disinserisce tutte le aree, altrimenti la centrale disinserita non risulta disinserita.",
+            "area_switches_default_arm_mode": "Modalità usata quando si accende un interruttore area, a meno che la sua area non abbia una modalità propria in Modalità di inserimento per area. Il selettore della modalità di inserimento di ogni area imposta qualsiasi modalità.",
+            "zones_not_ready": "Prima di inserire aree o attivare uno scenario, la centrale indica quali zone non sono pronte. Rifiuta: non viene inviato nulla e un errore elenca le zone. Inserisci comunque: il comando viene inviato e una notifica elenca le zone, che possono far scattare un allarme. In entrambi i casi l'evento inim_smartliving_alarm_zones_not_ready le elenca."
+          }
+        },
+        "polling": {
+          "title": "Aggiornamento",
+          "description": "Ogni quanto viene letta ciascuna parte dello stato della centrale, in secondi. Intervalli più brevi mostrano prima le modifiche e tengono la scheda più occupata. Dopo un comando inviato da Home Assistant, ogni parte viene letta subito.\n\nMentre legge la centrale a questi intervalli, Home Assistant tiene aperta la connessione con la scheda. La scheda SmartLAN/SI accetta un solo client locale alla volta, quindi nel frattempo le altre app della tua rete non possono collegarsi. Per permettere loro di collegarsi, attiva Modalità aggiornamento lento nella pagina del dispositivo della centrale: Home Assistant legge allora tutta la centrale all'intervallo dell'aggiornamento lento e chiude la connessione dopo ogni lettura.",
+          "data": {
+            "poll_interval_zones": "Zone e uscite",
+            "poll_interval_areas": "Aree e scenario attivo",
+            "poll_interval_inclusion": "Esclusione zone e livelli dei dimmer",
+            "poll_interval_events": "Registro eventi",
+            "poll_interval_faults": "Stato della centrale",
+            "poll_interval_thermostats": "Termostati",
+            "slow_polling_interval": "Intervallo di lettura in modalità aggiornamento lento",
+            "slow_polling_duration": "Disattiva la modalità aggiornamento lento dopo"
+          },
+          "data_description": {
+            "poll_interval_zones": "Sensori delle zone, memorie allarmi e manomissioni, interruttori delle uscite e luci.",
+            "poll_interval_areas": "Pannello di allarme, interruttori e sensori delle aree, selettori della modalità di inserimento, sensori dello scenario attivo.",
+            "poll_interval_inclusion": "Interruttori di inclusione delle zone, attributo test delle zone e luminosità dei dimmer.",
+            "poll_interval_events": "Sensore del registro eventi.",
+            "poll_interval_faults": "Sensori di modalità programmazione, guasti, manomissione della centrale, installatore abilitato e tensione di alimentazione.",
+            "poll_interval_thermostats": "Termostati e sensori di temperatura delle tastiere. In modalità aggiornamento lento vengono letti insieme al resto della centrale, al primo multiplo dell'intervallo di aggiornamento lento che sia almeno così lungo.",
+            "slow_polling_interval": "Mentre la modalità aggiornamento lento è attiva, Home Assistant legge tutta la centrale a questo intervallo e chiude la connessione dopo ogni lettura, così le altre app possono collegarsi alla scheda nel frattempo.",
+            "slow_polling_duration": "La modalità aggiornamento lento si disattiva da sola dopo questi minuti. Con 0 resta attiva finché non la disattivi."
+          }
+        },
+        "restricted": {
+          "title": "Utenti con restrizioni",
+          "description": "Gli utenti con restrizioni disinseriscono, e se vuoi inseriscono, solo dalle schede di allarme dopo aver digitato un codice, e non possono comandare le uscite. Tutto il resto che potrebbero usare (interruttori delle aree, selettori della modalità di inserimento, pulsanti degli scenari e Ferma sirene, il pannello di allarme senza codice, uscite) per loro rifiuta il comando. Gli altri utenti, le automazioni e i bridge come HomeKit non hanno mai bisogno del codice. Scegli solo utenti non amministratori: un amministratore potrebbe disattivarlo. Il codice è controllato da Home Assistant e non viene mai inviato alla centrale.",
+          "data": {
+            "code_required": "Chiedi il codice agli utenti con restrizioni",
+            "restricted_users": "Utenti con restrizioni",
+            "new_code": "Nuovo codice",
+            "new_code_repeat": "Ripeti il nuovo codice"
+          },
+          "data_description": {
+            "code_required": "Disattivato: nessuno ha restrizioni. Le uscite sono negate agli utenti con restrizioni in ogni caso.",
+            "restricted_users": "Utenti attivi che non sono amministratori, per esempio l'utente con cui è connesso un tablet a parete.",
+            "new_code": "Da 4 a 16 caratteri; con sole cifre compare un tastierino. Lascia vuoto per mantenere il codice attuale.",
+            "new_code_repeat": "Di nuovo lo stesso codice."
+          }
         }
       },
-      "reconfigure": {
-        "title": "Riconfigura la centrale",
-        "description": "Rilegge dalla centrale nomi, modello, morsetti e uscite con la versione attuale dell'integrazione, senza rimuoverla. Lascia vuoto il PIN per mantenere quello salvato.",
-        "data": {
-          "host": "Indirizzo IP",
-          "port": "Porta",
-          "pin": "PIN (vuoto = invariato)",
-          "panel_model": "Modello centrale"
+      "error": {
+        "cannot_connect": "Connessione fallita. Controlla l'Host e la Porta (e, per SmartLAN/G, nome utente e password) e assicurati che la centrale sia raggiungibile e che nessun altro client sia collegato.",
+        "auth_failed": "La scheda SmartLAN/G non ha accettato nome utente e password durante la lettura della configurazione della centrale. Controllali.",
+        "invalid_panel_response": "Ricevuta una risposta non valida dalla centrale. Controlla la connessione e la configurazione.",
+        "validation_error_detail": "Si è verificato un errore di validazione durante il recupero dei dati iniziali dalla centrale.",
+        "unknown": "Si è verificato un errore sconosciuto. Controlla i log per maggiori dettagli.",
+        "invalid_auth": "La scheda SmartLAN/G non ha accettato la connessione. Controlla nome utente e password.",
+        "invalid_board_reply": "La scheda SmartLAN/G ha risposto, ma la risposta non è nel formato previsto. Se nome utente e password sono corretti, questa versione della scheda potrebbe non essere ancora supportata: segnalalo su GitHub allegando un log di debug.",
+        "invalid_pin": "Il PIN non corrisponde a nessun codice utente della centrale.",
+        "invalid_pin_format": "Il PIN deve avere da 1 a 6 cifre.",
+        "unsupported_firmware": "Il firmware della centrale non è supportato: serve il firmware 5.1 o successivo.",
+        "unsupported_model": "Questo modello SmartLiving non è ancora supportato. Segnalalo su GitHub indicando modello e firmware mostrati dalla centrale.",
+        "panel_programming": "La centrale è in programmazione, quindi ora non è possibile leggerne la configurazione. Riprova al termine della programmazione.",
+        "mapped_scenario_not_imported": "Questi scenari sono usati dalle modalità del pannello di allarme: {scenarios}. Cambia prima quelle modalità nelle impostazioni generali.",
+        "code_missing": "Imposta un codice per attivarlo.",
+        "no_restricted_users": "Scegli almeno un utente per attivarlo.",
+        "code_too_short": "Il codice deve avere almeno 4 caratteri.",
+        "code_too_long": "Il codice può avere al massimo 16 caratteri.",
+        "code_mismatch": "I due codici sono diversi."
+      }
+    },
+    "exceptions": {
+      "cannot_connect": {
+        "message": "Connessione alla centrale {host}:{port} fallita: la scheda non è raggiungibile. La configurazione della centrale non è stata modificata."
+      },
+      "cannot_connect_in_use": {
+        "message": "Connessione alla centrale {host}:{port} fallita: la scheda non è raggiungibile o è in uso da un'altra app. La configurazione della centrale non è stata modificata."
+      },
+      "invalid_panel_configuration": {
+        "message": "La centrale ha restituito una configurazione incompleta o non valida ({error}). La configurazione della centrale non è stata modificata."
+      },
+      "entry_not_found": {
+        "message": "Nessuna voce Inim SmartLiving con ID {entry_id}."
+      },
+      "entry_not_loaded": {
+        "message": "{title} non è caricata, quindi la configurazione della centrale non può essere riletta."
+      },
+      "command_failed": {
+        "message": "Il comando per {target} non è stato completato: {error}"
+      },
+      "event_zone_alarm": {
+        "message": "Allarme zona"
+      },
+      "event_terminal_tamper": {
+        "message": "Sabotaggio terminale"
+      },
+      "event_area_alarm": {
+        "message": "Allarme area"
+      },
+      "event_perimeter_alarm": {
+        "message": "Allarme area inserita in modalità perimetrale"
+      },
+      "event_area_tamper": {
+        "message": "Sabotaggio area"
+      },
+      "event_zone_bypassed": {
+        "message": "Esclusione zona"
+      },
+      "event_real_time_zone": {
+        "message": "Tempo reale di zona"
+      },
+      "event_area_not_ready_to_arm": {
+        "message": "Area non pronta all'inserimento"
+      },
+      "event_area_away_arm_request": {
+        "message": "Richiesta di inserimento area"
+      },
+      "event_area_stay_arm_request": {
+        "message": "Richiesta di inserimento parziale di area"
+      },
+      "event_area_armed_in_away_mode": {
+        "message": "Inserimento effettivo di area"
+      },
+      "event_area_armed_in_stay_mode": {
+        "message": "Inserimento effettivo parziale di area"
+      },
+      "event_area_disarmed": {
+        "message": "Disinserimento di area"
+      },
+      "event_area_alarm_memory_reset": {
+        "message": "Reset memorie di area"
+      },
+      "event_area_exit_time": {
+        "message": "Tempo di uscita area"
+      },
+      "event_area_entry_time": {
+        "message": "Tempo di ingresso area"
+      },
+      "event_area_pre_arm_time": {
+        "message": "Tempo di preavviso area"
+      },
+      "event_overtime_request": {
+        "message": "Richiesta straordinario su area"
+      },
+      "event_chime_on_area": {
+        "message": "Campanello area"
+      },
+      "event_forced_area_arming": {
+        "message": "Forzatura inserimento area"
+      },
+      "event_area_failed_to_arm": {
+        "message": "Mancato inserimento area"
+      },
+      "event_valid_user_code": {
+        "message": "Riconoscimento codice utente valido"
+      },
+      "event_valid_key": {
+        "message": "Riconoscimento chiave valida"
+      },
+      "event_valid_code_at_keypad": {
+        "message": "Riconoscimento codice su tastiera"
+      },
+      "event_valid_key_at_reader": {
+        "message": "Riconoscimento chiave su lettore"
+      },
+      "event_valid_code_on_area": {
+        "message": "Riconoscimento codice su area"
+      },
+      "event_valid_key_on_area": {
+        "message": "Riconoscimento chiave su area"
+      },
+      "event_failed_call": {
+        "message": "Telefonata fallita"
+      },
+      "event_timer_event": {
+        "message": "Timer"
+      },
+      "event_thermostat_on": {
+        "message": "Termostato su tastiera"
+      },
+      "event_scenario_activated": {
+        "message": "Applicazione scenario"
+      },
+      "event_programmable_event": {
+        "message": "Evento programmabile"
+      },
+      "event_emergency_key": {
+        "message": "Tasto di emergenza"
+      },
+      "event_panic": {
+        "message": "Panico"
+      },
+      "event_periodic_event": {
+        "message": "Evento periodico"
+      },
+      "event_open_panel_tamper": {
+        "message": "Sabotaggio centrale da antiapertura"
+      },
+      "event_dislodged_panel_tamper": {
+        "message": "Sabotaggio centrale da antistrappo"
+      },
+      "event_zone_fuse_fault": {
+        "message": "Guasto fusibile zone"
+      },
+      "event_ibus_fuse_fault": {
+        "message": "Guasto fusibile ibus"
+      },
+      "event_battery_failure": {
+        "message": "Batteria inefficiente"
+      },
+      "event_mains_failure": {
+        "message": "Mancanza rete a.c."
+      },
+      "event_expander_tamper": {
+        "message": "Sabotaggio espansione"
+      },
+      "event_keypad_tamper": {
+        "message": "Sabotaggio tastiera"
+      },
+      "event_reader_tamper": {
+        "message": "Sabotaggio lettore"
+      },
+      "event_siren_tamper": {
+        "message": "Sabotaggio sirena"
+      },
+      "event_nexus_tamper": {
+        "message": "Sabotaggio Nexus"
+      },
+      "event_livpwr100_tamper": {
+        "message": "Sabotaggio LIVPWR100"
+      },
+      "event_video_sensor_tamper": {
+        "message": "Sabotaggio sensore video"
+      },
+      "event_expander_loss": {
+        "message": "Scomparsa espansione I/O"
+      },
+      "event_keypad_loss": {
+        "message": "Scomparsa tastiera"
+      },
+      "event_reader_loss": {
+        "message": "Scomparsa lettore"
+      },
+      "event_siren_loss": {
+        "message": "Scomparsa sirena"
+      },
+      "event_nexus_loss": {
+        "message": "Scomparsa Nexus"
+      },
+      "event_livpwr100_loss": {
+        "message": "Scomparsa LIVPWR100"
+      },
+      "event_video_sensor_loss": {
+        "message": "Scomparsa sensore video"
+      },
+      "event_radio_jamming": {
+        "message": "Oscuramento Radio"
+      },
+      "event_low_battery_wireless_zone": {
+        "message": "Batteria bassa zona wireless"
+      },
+      "event_wireless_zone_loss": {
+        "message": "Scomparsa zona wireless"
+      },
+      "event_valid_installer_code": {
+        "message": "Riconoscimento codice installatore"
+      },
+      "event_invalid_code": {
+        "message": "Codice falso"
+      },
+      "event_false_key": {
+        "message": "Chiave falsa"
+      },
+      "event_nexus_fault": {
+        "message": "Guasto GSM"
+      },
+      "event_telephone_line_down": {
+        "message": "Guasto linea telefonica"
+      },
+      "event_date_and_time_lost": {
+        "message": "Perdita datario"
+      },
+      "event_call_queue_full": {
+        "message": "Coda telefonica piena"
+      },
+      "event_successful_call": {
+        "message": "Telefonata OK"
+      },
+      "event_programming_mode": {
+        "message": "Ingresso in programmazione"
+      },
+      "event_ongoing_call": {
+        "message": "Telefonata in corso"
+      },
+      "event_failed_to_send_sms_text_message": {
+        "message": "Fallito invio del messaggio sms"
+      },
+      "event_output_fault": {
+        "message": "Malfunzionamento uscita"
+      },
+      "event_credit_running_low": {
+        "message": "Credito scarso"
+      },
+      "event_date_and_time_changed": {
+        "message": "Cambiamento della data e dell'ora"
+      },
+      "event_battery_internal_resistance": {
+        "message": "Resistenza interna batteria"
+      },
+      "event_shorted_battery": {
+        "message": "Corto circuito batteria"
+      },
+      "event_battery_disconnected": {
+        "message": "Disconnessione batteria"
+      },
+      "event_power_supply_overload": {
+        "message": "Sovraccarico alimentatore"
+      },
+      "event_power_supply_overheating": {
+        "message": "Sovratemperatura alimentatore"
+      },
+      "event_ground_fault": {
+        "message": "Difetto di terra"
+      },
+      "event_overvoltage_output_1": {
+        "message": "Sovratensione uscita 1"
+      },
+      "event_overvoltage_output_2": {
+        "message": "Sovratensione uscita 2"
+      },
+      "event_overvoltage_output_3": {
+        "message": "Sovratensione uscita 3"
+      },
+      "event_overvoltage_bus": {
+        "message": "Sovratensione BUS"
+      },
+      "event_low_voltage_output_1": {
+        "message": "Tensione bassa uscita 1"
+      },
+      "event_low_voltage_output_2": {
+        "message": "Tensione bassa uscita 2"
+      },
+      "event_low_voltage_output_3": {
+        "message": "Tensione bassa uscita 3"
+      },
+      "event_low_voltage_output_bus": {
+        "message": "Tensione bassa uscita BUS"
+      },
+      "event_short_circuit_output_1": {
+        "message": "Corto circuito uscita 1"
+      },
+      "event_short_circuit_output_2": {
+        "message": "Corto circuito uscita 2"
+      },
+      "event_short_circuit_output_3": {
+        "message": "Corto circuito uscita 3"
+      },
+      "event_short_circuit_output_bus": {
+        "message": "Corto circuito uscita BUS"
+      },
+      "event_output_overload_1": {
+        "message": "Sovraccarico uscita 1"
+      },
+      "event_output_overload_2": {
+        "message": "Sovraccarico uscita 2"
+      },
+      "event_output_overload_3": {
+        "message": "Sovraccarico uscita 3"
+      },
+      "event_output_overload_bus": {
+        "message": "Sovraccarico uscita BUS"
+      },
+      "event_communication_with_the_power_supply_failed": {
+        "message": "Mancata comunicazione alimentatore"
+      },
+      "event_ongoing_call_on_number_1": {
+        "message": "Telefonata su Numero 1 in corso"
+      },
+      "event_ongoing_call_on_number_15": {
+        "message": "Telefonata su Numero 15 in corso"
+      },
+      "event_data_sync_between_panel_and_ip2rx": {
+        "message": "Sincronismo dati tra centrale e IP2RX"
+      },
+      "event_ip_connection_lost": {
+        "message": "Connessione IP persa"
+      },
+      "event_gprs_connection_lost": {
+        "message": "Connessione GPRS persa"
+      },
+      "event_sia_ip_polling_failed": {
+        "message": "Fallito polling Sia-IP"
+      },
+      "event_onvif_camera_2_alarm": {
+        "message": "Allarme telecamera Onvif 2"
+      },
+      "event_onvif_camera_3_alarm": {
+        "message": "Allarme telecamera Onvif 3"
+      },
+      "event_onvif_camera_4_alarm": {
+        "message": "Allarme telecamera Onvif 4"
+      },
+      "event_onvif_camera_5_alarm": {
+        "message": "Allarme telecamera Onvif 5"
+      },
+      "event_free_event_1": {
+        "message": "Evento libero 1"
+      },
+      "event_free_event_2": {
+        "message": "Evento libero 2"
+      },
+      "event_free_event_3": {
+        "message": "Evento libero 3"
+      },
+      "event_free_event_4": {
+        "message": "Evento libero 4"
+      },
+      "event_free_event_5": {
+        "message": "Evento libero 5"
+      },
+      "event_free_event_6": {
+        "message": "Evento libero 6"
+      },
+      "event_free_event_7": {
+        "message": "Evento libero 7"
+      },
+      "event_free_event_8": {
+        "message": "Evento libero 8"
+      },
+      "event_free_event_9": {
+        "message": "Evento libero 9"
+      },
+      "event_ended": {
+        "message": "{event} (ripristino)"
+      },
+      "event_unknown": {
+        "message": "Evento sconosciuto (codice {code})"
+      },
+      "event_detector_dusty": {
+        "message": "Sensore fumo sporco"
+      },
+      "event_free": {
+        "message": "Evento libero {number}"
+      },
+      "thermostat_not_set": {
+        "message": "{target}: la centrale non ha mantenuto la nuova impostazione. Riprova; se succede ancora, controlla il termostato sulla tastiera."
+      },
+      "zones_not_ready": {
+        "message": "{target} non è stato inserito perché queste zone non sono pronte: {zones}. Chiudile o escludile, oppure imposta \"Quando le zone non sono pronte\" su inserisci comunque nelle opzioni dell'integrazione."
+      },
+      "panel_programming": {
+        "message": "Il comando per {target} non è stato inviato: la centrale è in programmazione. Riprova al termine della programmazione."
+      },
+      "panel_programming_started": {
+        "message": "La centrale è entrata in programmazione mentre veniva inviato il comando per {target}, quindi potrebbe non essere stato eseguito. Controlla {target} e riprova al termine della programmazione."
+      },
+      "panel_programming_config": {
+        "message": "La centrale è in programmazione, quindi la configurazione non è stata letta. Riprova al termine della programmazione. La configurazione della centrale non è stata modificata."
+      },
+      "auth_failed_config": {
+        "message": "La scheda SmartLAN/G non ha accettato nome utente e password, quindi la configurazione della centrale non è stata letta. Inserisci quelli attuali con Riconfigura. La configurazione della centrale non è stata modificata."
+      },
+      "change_names": {
+        "message": "nomi"
+      },
+      "change_zones": {
+        "message": "zone"
+      },
+      "change_scenarios": {
+        "message": "scenari"
+      },
+      "change_areas": {
+        "message": "aree"
+      },
+      "change_outputs": {
+        "message": "uscite"
+      },
+      "change_user_code": {
+        "message": "i permessi del codice utente"
+      },
+      "change_devices": {
+        "message": "periferiche abilitate"
+      },
+      "change_general_options": {
+        "message": "opzioni generali"
+      },
+      "change_firmware": {
+        "message": "firmware"
+      },
+      "refused_invalid_code": {
+        "message": "La centrale non ha accettato il PIN per {target}. Il PIN potrebbe essere stato cambiato o cancellato sulla centrale: inserisci quello attuale quando Home Assistant lo chiede, oppure con Riconfigura."
+      },
+      "refused_open_zones": {
+        "message": "La centrale ha rifiutato l'inserimento di {target}: non consente l'inserimento con zone non pronte."
+      },
+      "refused_code_not_enabled": {
+        "message": "La centrale ha rifiutato il comando per {target}: il PIN non è abilitato."
+      },
+      "refused_already_in_state": {
+        "message": "La centrale non ha modificato {target}: è già nello stato richiesto."
+      },
+      "refused_slot_out_of_range": {
+        "message": "La centrale ha rifiutato il comando per {target}: il terminale è fuori intervallo."
+      },
+      "refused_slot_not_connected": {
+        "message": "La centrale ha rifiutato il comando per {target}: il terminale non è collegato."
+      },
+      "refused_null_terminal": {
+        "message": "La centrale ha rifiutato il comando per {target}: il terminale non è utilizzato."
+      },
+      "refused_cannot_be_bypassed": {
+        "message": "La centrale ha rifiutato il comando per {target}: la zona non può essere esclusa."
+      },
+      "not_in_user_code": {
+        "message": "Il codice utente {user_code} non può comandare {target}: non è stato inviato nulla."
+      },
+      "refused_no_areas": {
+        "message": "La centrale ha rifiutato il comando per {target}: nessuna delle aree della zona è nel codice utente."
+      },
+      "refused_double_zone_error": {
+        "message": "La centrale ha rifiutato il comando per {target}: errore di zona doppia."
+      },
+      "refused_output_not_enabled": {
+        "message": "La centrale ha rifiutato il comando per {target}: l'uscita non è abilitata."
+      },
+      "refused_areas_armed": {
+        "message": "La centrale ha rifiutato il comando per {target}: l'uscita è bloccata mentre le sue aree sono inserite."
+      },
+      "refused_refused": {
+        "message": "La centrale ha rifiutato il comando per {target}."
+      },
+      "refused_unknown": {
+        "message": "La centrale ha rifiutato il comando per {target} (codice di risultato {code})."
+      },
+      "scenario_not_mapped": {
+        "message": "Nessuno scenario è associato a {action} per {panel}: sceglilo nelle opzioni dell'integrazione."
+      },
+      "entry_not_loaded_command": {
+        "message": "{title} non è caricata, quindi il comando non può essere inviato."
+      },
+      "area_not_imported": {
+        "message": "Le aree {areas} non sono importate da {title}. Importale nelle opzioni dell'integrazione, in Aree, zone, scenari, uscite e termostati."
+      },
+      "scenario_not_imported": {
+        "message": "Lo scenario {scenario} non è importato da {title}. Importalo nelle opzioni dell'integrazione, in Aree, zone, scenari, uscite e termostati."
+      },
+      "notification_system_report_title": {
+        "message": "Report di sistema Inim pronto"
+      },
+      "notification_system_report_message": {
+        "message": "Il file appena scaricato è cifrato: allegalo alla tua issue su GitHub. Scarica di nuovo la diagnostica entro 10 minuti per avere una copia leggibile dello stesso report, per controllare cosa condividi. Tieni privata questa copia: contiene nomi, numero di serie e indirizzi (Completo), oppure anche PIN, numeri di telefono e password (Completo riservato). Eliminala quando non ti serve più. Il livello torna poi a Oscurato."
+      },
+      "notification_armed_not_ready_title": {
+        "message": "Inim Alarm - {target} inserito con zone non pronte"
+      },
+      "notification_armed_not_ready_message": {
+        "message": "{target} è stato inserito anche se queste zone non sono pronte:\n{zones}"
+      },
+      "notification_armed_not_ready_panel_allows": {
+        "message": "La centrale è impostata per inserire anche con zone non pronte, quindi può scattare un allarme."
+      },
+      "notification_armed_not_ready_can_trigger": {
+        "message": "Possono far scattare un allarme se non vengono chiuse o escluse."
+      },
+      "notification_scenario_blocked_title": {
+        "message": "Inim Alarm - Scenario {scenario} bloccato"
+      },
+      "notification_scenario_blocked_message": {
+        "message": "Impossibile attivare {scenario}. Queste zone ne impediscono l'attivazione:\n{zones}"
+      },
+      "notification_blocking_zone_line": {
+        "message": "{zone} in {areas}"
+      },
+      "notification_relevant_areas": {
+        "message": "aree interessate"
+      },
+      "notification_scenario_failed_title": {
+        "message": "Inim Alarm - Attivazione {scenario} non riuscita"
+      },
+      "notification_scenario_failed_message": {
+        "message": "Impossibile {action} per {entity}. Controlla la centrale per i dettagli."
+      },
+      "notification_scenario_failed_no_areas": {
+        "message": "Impossibile attivare {scenario} per {entity}. Controlla la centrale per i dettagli (nessuna area individuata o dettagli mancanti)."
+      },
+      "notification_scenario_failed_unknown_zones": {
+        "message": "Impossibile attivare {scenario} per {entity}. Nessuna zona trovata in uno stato che lo impedisca. Controlla la centrale."
+      },
+      "notification_scenario_failed_no_data": {
+        "message": "Impossibile {action} per {entity}. Motivo non determinato (dati non disponibili)."
+      },
+      "notification_scenario_failed_disarm": {
+        "message": "Impossibile {action} ({scenario}) per {entity}. Controlla la centrale."
+      },
+      "notification_action_arm_away": {
+        "message": "inserire fuori casa"
+      },
+      "notification_action_arm_home": {
+        "message": "inserire in casa"
+      },
+      "notification_action_arm_night": {
+        "message": "inserire in modalità notte"
+      },
+      "notification_action_arm_vacation": {
+        "message": "inserire in vacanza"
+      },
+      "notification_action_disarm": {
+        "message": "disinserire"
+      },
+      "notification_action_activate_scenario": {
+        "message": "attivare lo scenario {scenario}"
+      },
+      "choice_none": {
+        "message": "Nessuno (non assegnare)"
+      },
+      "choice_scenario": {
+        "message": "Scenario {number}: {name}"
+      },
+      "choice_unnamed_scenario": {
+        "message": "Scenario {number} senza nome"
+      },
+      "bypass_not_possible": {
+        "message": "{target} non è stato inserito: queste zone non sono pronte e non possono essere escluse (non sono escludibili, sono fuori dalle aree del tuo codice utente, oppure non hanno uno slot fisico): {zones}. Chiudile, oppure inserisci comunque."
+      },
+      "bypass_delayed_instant": {
+        "message": "{target} non è stato inserito: queste zone ritardate non sono pronte e impediscono l'inserimento in modalità istantanea: {zones}. Chiudile, inserisci in un'altra modalità, oppure inserisci comunque."
+      },
+      "notification_armed_with_bypass_title": {
+        "message": "Inim Alarm - {target} inserito dopo aver escluso zone"
+      },
+      "notification_armed_with_bypass_message": {
+        "message": "{target} è stato inserito dopo aver escluso queste zone non pronte:\n{zones}\n\nHome Assistant le reinclude quando una delle loro aree viene disinserita, ovunque venga disinserita."
+      },
+      "notification_armed_with_bypass_delayed": {
+        "message": "Queste zone ritardate sono rimaste come sono; chiudile prima che finisca il tempo di uscita:\n{zones}"
+      },
+      "code_required": {
+        "message": "{target}: inserisci il codice."
+      },
+      "wrong_code": {
+        "message": "{target}: codice errato."
+      },
+      "too_many_wrong_codes": {
+        "message": "Troppi codici errati: riprova tra {seconds} s."
+      },
+      "restricted_user": {
+        "message": "{target}: non consentito agli utenti con restrizioni: usa le schede di allarme."
+      },
+      "restricted_user_output": {
+        "message": "{target}: le uscite non sono disponibili agli utenti con restrizioni."
+      },
+      "zone_not_imported": {
+        "message": "La zona {zone} non ha un interruttore Inclusa in {title}. Importala nelle opzioni dell'integrazione, in Aree, zone, scenari, uscite e termostati."
+      },
+      "notification_wrong_codes_title": {
+        "message": "{title}: troppi codici errati"
+      },
+      "notification_wrong_codes_message": {
+        "message": "{user} ha inserito un codice errato {count} volte di seguito su {title}. I suoi codici sono rifiutati per {seconds} secondi."
+      }
+    },
+    "selector": {
+      "area_switches_default_arm_mode": {
+        "options": {
+          "total": "Totale",
+          "partial": "Parziale",
+          "instant": "Immediata"
+        }
+      },
+      "area_switch_arm_mode_by_area": {
+        "options": {
+          "default": "Usa la predefinita",
+          "total": "Totale",
+          "partial": "Parziale",
+          "instant": "Immediata"
+        }
+      },
+      "zones_not_ready": {
+        "options": {
+          "refuse": "Rifiuta",
+          "warn": "Inserisci comunque e avvisa"
+        }
+      },
+      "arm_area_mode": {
+        "options": {
+          "total": "Inserita totale",
+          "partial": "Inserita parziale",
+          "instant": "Inserita immediata",
+          "disarm": "Disinserita"
+        }
+      },
+      "code_required": {
+        "options": {
+          "off": "Disattivato",
+          "disarm": "Prima di disinserire",
+          "arm_disarm": "Prima di disinserire e inserire"
         }
       }
     },
-    "error": {
-      "cannot_connect": "Connessione fallita. Controlla l'Host e la Porta e assicurati che la centrale sia raggiungibile.",
-      "auth_failed": "Autenticazione fallita.",
-      "invalid_panel_response": "Ricevuta una risposta non valida dalla centrale. Controlla la connessione e la configurazione.",
-      "validation_error_detail": "Si è verificato un errore di validazione durante il recupero dei dati iniziali dalla centrale.",
-      "unknown": "Si è verificato un errore sconosciuto. Controlla i log per maggiori dettagli."
-    },
-    "abort": {
-      "already_configured": "Questa centrale di allarme è già configurata.",
-      "reconfigure_successful": "Centrale riconfigurata: configurazione riletta."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opzioni Inim SmartLiving",
-        "description": "Modifica le impostazioni per la tua integrazione Inim.",
-        "data": {
-          "pin": "Nuovo codice PIN (vuoto = mantieni quello attuale)",
-          "polling_interval": "Intervallo veloce: porte/finestre, aree, scenario (secondi)",
-          "slow_polling_interval": "Intervallo lento: esclusioni, memoria allarme zone, eventi (secondi)",
-          "limit_areas": "Numero di Aree da importare",
-          "limit_zones": "Numero di Zone da importare",
-          "limit_scenarios": "Numero di Scenari da importare",
-          "event_log_size": "Numero di eventi da memorizzare nel log",
-          "reader_names": "Nomi dei Lettori (elenco separato da virgola es: Lettore Esterno, Lettore Garage, ecc.)",
-          "diagnostic_memory": "Includi una copia della memoria della centrale nella diagnosi (per supportare nuovi modelli; codici e telefoni vengono oscurati)",
-          "scenario_arm_home": "Scenario Inserimento Parziale (Casa)",
-          "scenario_arm_away": "Scenario Inserimento Totale (Fuori)",
-          "scenario_arm_night": "Scenario Inserimento Notte",
-          "scenario_arm_vacation": "Scenario Inserimento Vacanza",
-          "scenario_arm_custom_bypass": "Scenario Inserimento Personalizzato",
-          "scenario_disarm": "Scenario Disinserimento"
+    "entity": {
+      "event": {
+        "events_alarms": {
+          "name": "Allarmi",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "zone_alarm": "Allarme zona",
+                "zone_alarm_ended": "Allarme zona (ripristino)",
+                "area_alarm": "Allarme area",
+                "area_alarm_ended": "Allarme area (ripristino)",
+                "perimeter_alarm": "Allarme area inserita in modalità perimetrale",
+                "perimeter_alarm_ended": "Allarme area inserita in modalità perimetrale (ripristino)",
+                "emergency_key": "Tasto di emergenza",
+                "panic": "Panico",
+                "onvif_camera_2_alarm": "Allarme telecamera Onvif 2",
+                "onvif_camera_3_alarm": "Allarme telecamera Onvif 3",
+                "onvif_camera_4_alarm": "Allarme telecamera Onvif 4",
+                "onvif_camera_5_alarm": "Allarme telecamera Onvif 5"
+              }
+            }
+          }
+        },
+        "events_tamper": {
+          "name": "Manomissioni",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "terminal_tamper": "Sabotaggio terminale",
+                "terminal_tamper_ended": "Sabotaggio terminale (ripristino)",
+                "area_tamper": "Sabotaggio area",
+                "area_tamper_ended": "Sabotaggio area (ripristino)",
+                "open_panel_tamper": "Sabotaggio centrale da antiapertura",
+                "open_panel_tamper_ended": "Sabotaggio centrale da antiapertura (ripristino)",
+                "dislodged_panel_tamper": "Sabotaggio centrale da antistrappo",
+                "dislodged_panel_tamper_ended": "Sabotaggio centrale da antistrappo (ripristino)",
+                "expander_tamper": "Sabotaggio espansione",
+                "expander_tamper_ended": "Sabotaggio espansione (ripristino)",
+                "keypad_tamper": "Sabotaggio tastiera",
+                "keypad_tamper_ended": "Sabotaggio tastiera (ripristino)",
+                "reader_tamper": "Sabotaggio lettore",
+                "reader_tamper_ended": "Sabotaggio lettore (ripristino)",
+                "siren_tamper": "Sabotaggio sirena",
+                "siren_tamper_ended": "Sabotaggio sirena (ripristino)",
+                "nexus_tamper": "Sabotaggio Nexus",
+                "nexus_tamper_ended": "Sabotaggio Nexus (ripristino)",
+                "livpwr100_tamper": "Sabotaggio LIVPWR100",
+                "livpwr100_tamper_ended": "Sabotaggio LIVPWR100 (ripristino)",
+                "video_sensor_tamper": "Sabotaggio sensore video",
+                "video_sensor_tamper_ended": "Sabotaggio sensore video (ripristino)"
+              }
+            }
+          }
+        },
+        "events_faults": {
+          "name": "Guasti",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "zone_fuse_fault": "Guasto fusibile zone",
+                "zone_fuse_fault_ended": "Guasto fusibile zone (ripristino)",
+                "ibus_fuse_fault": "Guasto fusibile ibus",
+                "ibus_fuse_fault_ended": "Guasto fusibile ibus (ripristino)",
+                "battery_failure": "Batteria inefficiente",
+                "battery_failure_ended": "Batteria inefficiente (ripristino)",
+                "mains_failure": "Mancanza rete a.c.",
+                "mains_failure_ended": "Mancanza rete a.c. (ripristino)",
+                "expander_loss": "Scomparsa espansione I/O",
+                "expander_loss_ended": "Scomparsa espansione I/O (ripristino)",
+                "keypad_loss": "Scomparsa tastiera",
+                "keypad_loss_ended": "Scomparsa tastiera (ripristino)",
+                "reader_loss": "Scomparsa lettore",
+                "reader_loss_ended": "Scomparsa lettore (ripristino)",
+                "siren_loss": "Scomparsa sirena",
+                "siren_loss_ended": "Scomparsa sirena (ripristino)",
+                "nexus_loss": "Scomparsa Nexus",
+                "nexus_loss_ended": "Scomparsa Nexus (ripristino)",
+                "livpwr100_loss": "Scomparsa LIVPWR100",
+                "livpwr100_loss_ended": "Scomparsa LIVPWR100 (ripristino)",
+                "video_sensor_loss": "Scomparsa sensore video",
+                "video_sensor_loss_ended": "Scomparsa sensore video (ripristino)",
+                "radio_jamming": "Oscuramento Radio",
+                "radio_jamming_ended": "Oscuramento Radio (ripristino)",
+                "low_battery_wireless_zone": "Batteria bassa zona wireless",
+                "low_battery_wireless_zone_ended": "Batteria bassa zona wireless (ripristino)",
+                "wireless_zone_loss": "Scomparsa zona wireless",
+                "wireless_zone_loss_ended": "Scomparsa zona wireless (ripristino)",
+                "nexus_fault": "Guasto GSM",
+                "nexus_fault_ended": "Guasto GSM (ripristino)",
+                "telephone_line_down": "Guasto linea telefonica",
+                "telephone_line_down_ended": "Guasto linea telefonica (ripristino)",
+                "date_and_time_lost": "Perdita datario",
+                "date_and_time_lost_ended": "Perdita datario (ripristino)",
+                "call_queue_full": "Coda telefonica piena",
+                "call_queue_full_ended": "Coda telefonica piena (ripristino)",
+                "output_fault": "Malfunzionamento uscita",
+                "output_fault_ended": "Malfunzionamento uscita (ripristino)",
+                "detector_dusty": "Sensore fumo sporco",
+                "detector_dusty_ended": "Sensore fumo sporco (ripristino)",
+                "battery_internal_resistance": "Resistenza interna batteria",
+                "battery_internal_resistance_ended": "Resistenza interna batteria (ripristino)",
+                "shorted_battery": "Corto circuito batteria",
+                "shorted_battery_ended": "Corto circuito batteria (ripristino)",
+                "battery_disconnected": "Disconnessione batteria",
+                "battery_disconnected_ended": "Disconnessione batteria (ripristino)",
+                "power_supply_overload": "Sovraccarico alimentatore",
+                "power_supply_overload_ended": "Sovraccarico alimentatore (ripristino)",
+                "power_supply_overheating": "Sovratemperatura alimentatore",
+                "power_supply_overheating_ended": "Sovratemperatura alimentatore (ripristino)",
+                "ground_fault": "Difetto di terra",
+                "ground_fault_ended": "Difetto di terra (ripristino)",
+                "overvoltage_output_1": "Sovratensione uscita 1",
+                "overvoltage_output_1_ended": "Sovratensione uscita 1 (ripristino)",
+                "overvoltage_output_2": "Sovratensione uscita 2",
+                "overvoltage_output_2_ended": "Sovratensione uscita 2 (ripristino)",
+                "overvoltage_output_3": "Sovratensione uscita 3",
+                "overvoltage_output_3_ended": "Sovratensione uscita 3 (ripristino)",
+                "overvoltage_bus": "Sovratensione BUS",
+                "overvoltage_bus_ended": "Sovratensione BUS (ripristino)",
+                "low_voltage_output_1": "Tensione bassa uscita 1",
+                "low_voltage_output_1_ended": "Tensione bassa uscita 1 (ripristino)",
+                "low_voltage_output_2": "Tensione bassa uscita 2",
+                "low_voltage_output_2_ended": "Tensione bassa uscita 2 (ripristino)",
+                "low_voltage_output_3": "Tensione bassa uscita 3",
+                "low_voltage_output_3_ended": "Tensione bassa uscita 3 (ripristino)",
+                "low_voltage_output_bus": "Tensione bassa uscita BUS",
+                "low_voltage_output_bus_ended": "Tensione bassa uscita BUS (ripristino)",
+                "short_circuit_output_1": "Corto circuito uscita 1",
+                "short_circuit_output_1_ended": "Corto circuito uscita 1 (ripristino)",
+                "short_circuit_output_2": "Corto circuito uscita 2",
+                "short_circuit_output_2_ended": "Corto circuito uscita 2 (ripristino)",
+                "short_circuit_output_3": "Corto circuito uscita 3",
+                "short_circuit_output_3_ended": "Corto circuito uscita 3 (ripristino)",
+                "short_circuit_output_bus": "Corto circuito uscita BUS",
+                "short_circuit_output_bus_ended": "Corto circuito uscita BUS (ripristino)",
+                "output_overload_1": "Sovraccarico uscita 1",
+                "output_overload_1_ended": "Sovraccarico uscita 1 (ripristino)",
+                "output_overload_2": "Sovraccarico uscita 2",
+                "output_overload_2_ended": "Sovraccarico uscita 2 (ripristino)",
+                "output_overload_3": "Sovraccarico uscita 3",
+                "output_overload_3_ended": "Sovraccarico uscita 3 (ripristino)",
+                "output_overload_bus": "Sovraccarico uscita BUS",
+                "output_overload_bus_ended": "Sovraccarico uscita BUS (ripristino)",
+                "communication_with_the_power_supply_failed": "Mancata comunicazione alimentatore",
+                "communication_with_the_power_supply_failed_ended": "Mancata comunicazione alimentatore (ripristino)",
+                "ip_connection_lost": "Connessione IP persa",
+                "ip_connection_lost_ended": "Connessione IP persa (ripristino)",
+                "gprs_connection_lost": "Connessione GPRS persa",
+                "gprs_connection_lost_ended": "Connessione GPRS persa (ripristino)",
+                "sia_ip_polling_failed": "Fallito polling Sia-IP",
+                "sia_ip_polling_failed_ended": "Fallito polling Sia-IP (ripristino)"
+              }
+            }
+          }
+        },
+        "events_arming": {
+          "name": "Inserimenti",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "area_not_ready_to_arm": "Area non pronta all'inserimento",
+                "area_away_arm_request": "Richiesta di inserimento area",
+                "area_stay_arm_request": "Richiesta di inserimento parziale di area",
+                "area_armed_in_away_mode": "Inserimento effettivo di area",
+                "area_armed_in_stay_mode": "Inserimento effettivo parziale di area",
+                "area_disarmed": "Disinserimento di area",
+                "forced_area_arming": "Forzatura inserimento area",
+                "area_alarm_memory_reset": "Reset memorie di area",
+                "overtime_request": "Richiesta straordinario su area",
+                "area_failed_to_arm": "Mancato inserimento area",
+                "scenario_activated": "Applicazione scenario"
+              }
+            }
+          }
+        },
+        "events_bypass": {
+          "name": "Esclusioni",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "zone_bypassed": "Esclusione zona",
+                "zone_bypassed_ended": "Esclusione zona (ripristino)"
+              }
+            }
+          }
+        },
+        "events_access": {
+          "name": "Accessi",
+          "state_attributes": {
+            "event_type": {
+              "state": {
+                "valid_user_code": "Riconoscimento codice utente valido",
+                "valid_key": "Riconoscimento chiave valida",
+                "valid_code_at_keypad": "Riconoscimento codice su tastiera",
+                "valid_key_at_reader": "Riconoscimento chiave su lettore",
+                "valid_code_on_area": "Riconoscimento codice su area",
+                "valid_key_on_area": "Riconoscimento chiave su area",
+                "valid_installer_code": "Riconoscimento codice installatore",
+                "invalid_code": "Codice falso",
+                "false_key": "Chiave falsa",
+                "programming_mode": "Ingresso in programmazione",
+                "programming_mode_ended": "Ingresso in programmazione (ripristino)"
+              }
+            }
+          }
+        }
+      },
+      "binary_sensor": {
+        "zone": {
+          "name": "Zona {number} ({label})"
+        },
+        "zone_unnamed": {
+          "name": "Zona {number}"
+        },
+        "zone_alarm_memory": {
+          "name": "Zona {number} memoria allarmi ({label})"
+        },
+        "zone_alarm_memory_unnamed": {
+          "name": "Zona {number} memoria allarmi"
+        },
+        "zone_tamper": {
+          "name": "Zona {number} manomissione ({label})"
+        },
+        "zone_tamper_unnamed": {
+          "name": "Zona {number} manomissione"
+        },
+        "area_alarm": {
+          "name": "Area {number} allarme ({label})"
+        },
+        "area_alarm_unnamed": {
+          "name": "Area {number} allarme"
+        },
+        "area_tamper": {
+          "name": "Area {number} manomissione ({label})"
+        },
+        "area_tamper_unnamed": {
+          "name": "Area {number} manomissione"
+        },
+        "area_alarm_memory": {
+          "name": "Area {number} memoria allarmi ({label})"
+        },
+        "area_alarm_memory_unnamed": {
+          "name": "Area {number} memoria allarmi"
+        },
+        "scenario_active": {
+          "name": "Scenario {number} attivo ({label})"
+        },
+        "scenario_active_unnamed": {
+          "name": "Scenario {number} attivo"
+        },
+        "programming_mode": {
+          "name": "Modalità programmazione"
+        },
+        "fault": {
+          "name": "Guasto"
+        },
+        "zone_fuse_fault": {
+          "name": "Guasto fusibile zone"
+        },
+        "ibus_fuse_fault": {
+          "name": "Guasto fusibile IBUS"
+        },
+        "battery_failure": {
+          "name": "Batteria inefficiente"
+        },
+        "mains_failure": {
+          "name": "Mancanza rete a.c."
+        },
+        "telephone_line_down": {
+          "name": "Guasto linea telefonica"
+        },
+        "radio_jamming": {
+          "name": "Oscuramento radio"
+        },
+        "low_battery_wireless_zone": {
+          "name": "Batteria bassa zona wireless"
+        },
+        "wireless_zone_loss": {
+          "name": "Scomparsa zona wireless"
+        },
+        "gsm_fault": {
+          "name": "Guasto GSM"
+        },
+        "detector_dusty": {
+          "name": "Sensore fumo sporco"
+        },
+        "zone_fault": {
+          "name": "Guasto zona"
+        },
+        "siren_fault": {
+          "name": "Guasto sirena"
+        },
+        "tamper_or_device_loss": {
+          "name": "Manomissione o scomparsa periferica"
+        },
+        "power_supply_fault": {
+          "name": "Guasto alimentatore"
+        },
+        "ip_connection_lost": {
+          "name": "Connessione IP persa"
+        },
+        "panel_open": {
+          "name": "Centrale aperta"
+        },
+        "panel_dislodged": {
+          "name": "Centrale rimossa (antistrappo)"
+        },
+        "installer_enabled": {
+          "name": "Installatore abilitato"
+        },
+        "refuses_arming_not_ready": {
+          "name": "Rifiuta l'inserimento con zone non pronte"
+        }
+      },
+      "button": {
+        "scenario_activate": {
+          "name": "Attiva scenario {number} ({label})"
+        },
+        "scenario_activate_unnamed": {
+          "name": "Attiva scenario {number}"
+        },
+        "reread_panel_configuration": {
+          "name": "Rileggi la configurazione della centrale"
+        },
+        "stop_sirens": {
+          "name": "Stop sirene e reset allarmi"
+        },
+        "clear_call_queue": {
+          "name": "Cancella coda telefonica"
+        }
+      },
+      "select": {
+        "area_arming_mode": {
+          "name": "Area {number} modalità di inserimento ({label})",
+          "state": {
+            "disarmed": "Disinserita",
+            "armed_total": "Inserita totale",
+            "armed_partial": "Inserita parziale",
+            "armed_instant": "Inserita immediata"
+          }
+        },
+        "area_arming_mode_unnamed": {
+          "name": "Area {number} modalità di inserimento",
+          "state": {
+            "disarmed": "Disinserita",
+            "armed_total": "Inserita totale",
+            "armed_partial": "Inserita parziale",
+            "armed_instant": "Inserita immediata"
+          }
+        },
+        "diagnostics_level": {
+          "name": "Livello diagnostica",
+          "state": {
+            "redacted": "Oscurato",
+            "full": "Completo",
+            "confidential": "Completo riservato"
+          }
+        }
+      },
+      "sensor": {
+        "event_log": {
+          "name": "Registro eventi"
+        },
+        "active_scenario": {
+          "name": "Scenario attivo"
+        },
+        "firmware_version": {
+          "name": "Versione firmware"
+        },
+        "system_type": {
+          "name": "Tipo di centrale"
+        },
+        "peripherals": {
+          "name": "Periferiche"
+        },
+        "user_code": {
+          "name": "Codice utente",
+          "state_attributes": {
+            "number": {
+              "name": "Numero"
+            },
+            "areas": {
+              "name": "Aree"
+            },
+            "type": {
+              "name": "Tipo"
+            },
+            "timer": {
+              "name": "Timer"
+            },
+            "outputs": {
+              "name": "Uscite"
+            }
+          }
+        },
+        "supply_voltage": {
+          "name": "Tensione di alimentazione"
+        },
+        "keypad_temperature": {
+          "name": "Temperatura tastiera {number} ({label})"
+        },
+        "keypad_temperature_unnamed": {
+          "name": "Temperatura tastiera {number}"
+        },
+        "gsm_module_state": {
+          "name": "Stato modulo GSM",
+          "state": {
+            "ok": "OK",
+            "low_signal": "Segnale basso",
+            "low_battery": "Batteria bassa",
+            "gprs_fault": "Guasto GPRS",
+            "sim_error": "Errore lettura SIM",
+            "no_coverage": "Campo GSM non presente",
+            "no_operator": "Operatore non presente",
+            "module_fault": "Guasto modulo GSM",
+            "roaming": "Roaming",
+            "several_faults": "Più guasti"
+          }
+        },
+        "gsm_operator": {
+          "name": "Operatore GSM"
+        },
+        "gsm_network": {
+          "name": "Rete GSM",
+          "state": {
+            "2g": "2G",
+            "3g": "3G",
+            "edge": "EDGE",
+            "hspa": "HSPA",
+            "4g": "4G"
+          }
+        },
+        "gsm_signal": {
+          "name": "Segnale GSM"
+        },
+        "gsm_voltage": {
+          "name": "Tensione modulo GSM"
+        },
+        "gsm_battery": {
+          "name": "Batteria modulo GSM"
+        },
+        "keypad_voltage": {
+          "name": "Tensione tastiera {number} ({label})"
+        },
+        "keypad_voltage_unnamed": {
+          "name": "Tensione tastiera {number}"
+        },
+        "reader_voltage": {
+          "name": "Tensione lettore {number} ({label})"
+        },
+        "reader_voltage_unnamed": {
+          "name": "Tensione lettore {number}"
+        },
+        "expander_voltage": {
+          "name": "Tensione espansione {number} ({label})"
+        },
+        "expander_voltage_unnamed": {
+          "name": "Tensione espansione {number}"
+        },
+        "zone_radio_signal": {
+          "name": "Zona {number} segnale radio ({label})"
+        },
+        "zone_radio_signal_unnamed": {
+          "name": "Zona {number} segnale radio"
+        },
+        "zone_radio_battery": {
+          "name": "Zona {number} batteria radio ({label})"
+        },
+        "zone_radio_battery_unnamed": {
+          "name": "Zona {number} batteria radio"
+        },
+        "zone_line_resistance": {
+          "name": "Zona {number} resistenza linea ({label})"
+        },
+        "zone_line_resistance_unnamed": {
+          "name": "Zona {number} resistenza linea"
+        }
+      },
+      "switch": {
+        "area": {
+          "name": "Area {number} ({label})"
+        },
+        "area_unnamed": {
+          "name": "Area {number}"
+        },
+        "zone_included": {
+          "name": "Zona {number} inclusa ({label})"
+        },
+        "zone_included_unnamed": {
+          "name": "Zona {number} inclusa"
+        },
+        "slow_polling": {
+          "name": "Modalità aggiornamento lento",
+          "state_attributes": {
+            "until": {
+              "name": "Fino a"
+            }
+          }
+        },
+        "terminal_output": {
+          "name": "Uscita {number}"
+        },
+        "fixed_output": {
+          "name": "O{number}"
+        }
+      },
+      "climate": {
+        "thermostat": {
+          "name": "Termostato {number} ({label})",
+          "state_attributes": {
+            "preset_mode": {
+              "state": {
+                "manual": "Manuale",
+                "daily": "Programma giornaliero",
+                "weekly": "Programma settimanale",
+                "antifreeze": "Antigelo"
+              }
+            }
+          }
+        },
+        "thermostat_unnamed": {
+          "name": "Termostato {number}",
+          "state_attributes": {
+            "preset_mode": {
+              "state": {
+                "manual": "Manuale",
+                "daily": "Programma giornaliero",
+                "weekly": "Programma settimanale",
+                "antifreeze": "Antigelo"
+              }
+            }
+          }
+        }
+      },
+      "light": {
+        "terminal_output": {
+          "name": "Uscita {number}"
+        },
+        "fixed_output": {
+          "name": "O{number}"
         }
       }
     },
-    "error": {
-      "cannot_connect_new_pin": "Connessione alla centrale fallita. Verifica la connessione.",
-      "auth_failed_new_pin": "Autenticazione fallita. Il PIN non è stato modificato.",
-      "pin_validation_error": "Si è verificato un errore durante di validazione.",
-      "unknown_pin_error": "Si è verificato un errore sconosciuto. Controlla i log."
+    "services": {
+      "alarm_reset": {
+        "name": "Reset allarme",
+        "description": "Fa il reset delle memorie allarmi e manomissioni di ogni area della centrale Inim che ne ha.",
+        "fields": {
+          "code": {
+            "name": "Codice",
+            "description": "Serve solo quando la esegue un utente con restrizioni, per esempio da uno script avviato dal tablet a parete. Il codice impostato in Utenti con restrizioni nelle opzioni dell'integrazione."
+          }
+        }
+      },
+      "reread_panel_configuration": {
+        "name": "Rileggi la configurazione della centrale",
+        "description": "Rilegge la configurazione della centrale Inim (nomi, impostazioni delle zone, scenari) e ricarica l'integrazione. Le opzioni vengono mantenute.",
+        "fields": {
+          "config_entry_id": {
+            "name": "Centrale",
+            "description": "La centrale Inim SmartLiving di cui rileggere la configurazione."
+          }
+        }
+      },
+      "arm_area": {
+        "name": "Inserisci area",
+        "description": "Inserisce o disinserisce una o più aree di una centrale Inim con un solo comando: la stessa modalità per tutte le aree, oppure una modalità per area. Prima dell'inserimento, alla centrale viene chiesto quali zone non sono pronte; poi si applica l'opzione dell'integrazione \"Quando le zone non sono pronte\": il comando viene rifiutato, oppure inviato con un avviso. Con \"Inserisci con esclusione\" le zone non pronte vengono prima escluse.",
+        "fields": {
+          "config_entry_id": {
+            "name": "Centrale",
+            "description": "La centrale Inim SmartLiving."
+          },
+          "areas": {
+            "name": "Aree",
+            "description": "Le aree importate dalla centrale, elencate per nome. In YAML, i numeri delle aree come sulla centrale. Insieme a Modalità; lascia vuoti entrambi se usi Modalità per area."
+          },
+          "mode": {
+            "name": "Modalità",
+            "description": "Come inserire le aree, oppure disinserirle."
+          },
+          "area_modes": {
+            "name": "Modalità per area",
+            "description": "Una modalità per ogni area, inviate con un solo comando: numero dell'area e total, partial, instant o disarm, ad esempio 1: partial, 2: total, 5: disarm. Al posto di Aree e Modalità."
+          },
+          "force": {
+            "name": "Inserisci comunque",
+            "description": "Inserisci anche con zone non pronte, con un avviso. La centrale può comunque rifiutare, se è impostata per non consentire l'inserimento con zone non pronte."
+          },
+          "bypass_not_ready": {
+            "name": "Inserisci con esclusione",
+            "description": "Escludi le zone non pronte, poi inserisci. Le zone ritardate, ritardate visualizzabili e di percorso restano come sono. Non viene inviato nulla se una zona non può essere esclusa. Home Assistant reinclude le zone escluse quando una delle loro aree viene disinserita, ovunque venga disinserita. Non insieme a Inserisci comunque."
+          },
+          "code": {
+            "name": "Codice",
+            "description": "Serve solo quando la esegue un utente con restrizioni, per esempio da uno script avviato dal tablet a parete. Il codice impostato in Utenti con restrizioni nelle opzioni dell'integrazione."
+          }
+        }
+      },
+      "activate_scenario": {
+        "name": "Attiva scenario",
+        "description": "Attiva uno scenario di una centrale Inim. Prima alla centrale viene chiesto quali zone non sono pronte per lo scenario; poi si applica l'opzione dell'integrazione \"Quando le zone non sono pronte\": lo scenario viene rifiutato, oppure attivato con un avviso. Con \"Attiva con esclusione\" le zone non pronte vengono prima escluse.",
+        "fields": {
+          "config_entry_id": {
+            "name": "Centrale",
+            "description": "La centrale Inim SmartLiving."
+          },
+          "scenario": {
+            "name": "Scenario",
+            "description": "Gli scenari importati dalla centrale, elencati per nome. In YAML, il numero dello scenario come sulla centrale."
+          },
+          "force": {
+            "name": "Attiva comunque",
+            "description": "Attiva anche con zone non pronte, con un avviso. La centrale può comunque rifiutare, se è impostata per non consentire l'inserimento con zone non pronte."
+          },
+          "bypass_not_ready": {
+            "name": "Attiva con esclusione",
+            "description": "Escludi le zone non pronte, poi attiva. Le zone ritardate, ritardate visualizzabili e di percorso restano come sono. Non viene inviato nulla se una zona non può essere esclusa. Home Assistant reinclude le zone escluse quando una delle loro aree viene disinserita, ovunque venga disinserita. Non insieme ad Attiva comunque."
+          },
+          "code": {
+            "name": "Codice",
+            "description": "Serve solo quando la esegue un utente con restrizioni, per esempio da uno script avviato dal tablet a parete. Il codice impostato in Utenti con restrizioni nelle opzioni dell'integrazione."
+          }
+        }
+      }
+    },
+    "issues": {
+      "unsupported_panel": {
+        "title": "{title}: centrale non supportata",
+        "description": "{title} è una centrale per cui l'integrazione non ha ancora la mappa di memoria ({panel}). Continua a funzionare come prima, letta con la mappa della SmartLiving 1050, quindi nomi, zone, scenari e registro eventi possono essere errati. Una nuova configurazione di questa centrale viene rifiutata. Segnalala su GitHub indicando modello e firmware."
+      },
+      "configuration_changed": {
+        "title": "{title}: la programmazione della centrale è cambiata",
+        "fix_flow": {
+          "step": {
+            "confirm": {
+              "title": "Rileggi la configurazione della centrale",
+              "description": "La programmazione di {title} è diversa dalla configurazione letta in precedenza da Home Assistant ({changes}). Finché non viene riletta, nomi, zone, scenari e uscite in Home Assistant possono non essere aggiornati.\n\nHome Assistant rilegge la configurazione di {title} e ricarica l'integrazione, come il pulsante **Rileggi la configurazione della centrale**. Opzioni e ID delle entità restano invariati; aree, zone e scenari aggiunti sulla centrale compaiono, non selezionati, nelle opzioni."
+            }
+          },
+          "error": {
+            "cannot_connect": "Al momento la centrale non è raggiungibile. Riprova più tardi.",
+            "panel_programming": "La centrale è in programmazione. Riprova quando la programmazione è terminata.",
+            "auth_failed": "La scheda SmartLAN/G non ha accettato nome utente e password.",
+            "invalid_panel_configuration": "Non è stato possibile leggere la risposta della centrale. Riprova più tardi."
+          },
+          "abort": {
+            "entry_not_loaded": "L'integrazione per questa centrale non è in esecuzione."
+          }
+        }
+      },
+      "panel_clock_behind": {
+        "title": "{title}: l'orologio della centrale è indietro",
+        "description": "L'orologio di {title} è indietro di circa {offset} rispetto a quello di Home Assistant, a giudicare dagli orari degli eventi che registra. La centrale esegue timer, scenari a tempo e programmi dei termostati con il proprio orologio, e il registro eventi ne riporta gli orari. Imposta data e ora della centrale da una tastiera (menu utente, se il tuo codice lo consente) o rivolgiti all'installatore, e verifica che l'opzione *Ora legale automatica* della centrale e il fuso orario di Home Assistant corrispondano a dove ti trovi. Questo messaggio scompare da solo quando la centrale registra eventi con l'ora giusta."
+      },
+      "panel_clock_ahead": {
+        "title": "{title}: l'orologio della centrale è avanti",
+        "description": "L'orologio di {title} è avanti di circa {offset} rispetto a quello di Home Assistant, a giudicare dagli orari degli eventi che registra. La centrale esegue timer, scenari a tempo e programmi dei termostati con il proprio orologio, e il registro eventi ne riporta gli orari. Imposta data e ora della centrale da una tastiera (menu utente, se il tuo codice lo consente) o rivolgiti all'installatore, e verifica che l'opzione *Ora legale automatica* della centrale e il fuso orario di Home Assistant corrispondano a dove ti trovi. Questo messaggio scompare da solo quando la centrale registra eventi con l'ora giusta."
+      },
+      "leftover_entities": {
+        "title": "{title}: entità non più aggiornate",
+        "fix_flow": {
+          "step": {
+            "confirm": {
+              "title": "Rimuovi le entità",
+              "description": "{count} entità di {title} non vengono più aggiornate: appartengono a terminali che sulla centrale non sono zone (terminali non usati o di uscita, creati da una versione precedente), a scenari che non cambiano nessuna delle aree del codice utente, o a uscite che il codice utente non può più comandare.\n\nQueste entità vengono rimosse da Home Assistant: {entities}. Automazioni, script e plance che le usano non le troveranno più. Alla centrale non viene inviato nulla. Puoi anche eliminarle tu da Impostazioni → Dispositivi e servizi → Entità."
+            }
+          },
+          "abort": {
+            "nothing_left": "Queste entità sono già state rimosse."
+          }
+        }
+      },
+      "zones_still_bypassed": {
+        "title": "{title}: zone ancora escluse dopo il disinserimento",
+        "description": "Queste zone di {title} sono state escluse per inserire, e la centrale ha rifiutato di reincluderle quando la loro area è stata disinserita: {zones}. Includile con i loro interruttori di esclusione. Home Assistant riprova la prossima volta che una delle loro aree viene disinserita. Questo messaggio scompare quando sono incluse."
+      },
+      "restricted_user_removed": {
+        "title": "{title}: un utente con restrizioni è stato rimosso",
+        "description": "{count} degli utenti con restrizioni di {title} non esistono più. Un utente rimosso e creato di nuovo è un utente nuovo e non ha più restrizioni. Apri le opzioni dell'integrazione, scegli di nuovo gli utenti in Utenti con restrizioni e salva: questo messaggio sparisce."
+      }
     }
-  }
 }
